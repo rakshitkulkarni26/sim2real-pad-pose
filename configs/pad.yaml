@@ -1,0 +1,30 @@
+# Geometry of the printed sheets. All lengths in millimetres, as printed at 100 %.
+# If your printout is not exactly this size, measure the 100 mm scale bar and set
+# print_scale (e.g. 0.995). Every 3D point is multiplied by it.
+print_scale: 1.0
+
+pad_sheet:                 # A3 landscape: landing pad + 4 AprilTags for ground truth
+  page_mm: [420, 297]
+  px_per_mm: 10            # resolution of the printable image
+  pad_square_mm: 180       # black square
+  circle_radius_mm: 80     # white circle inside it
+  h_mm: {height: 90, width: 70, bar: 18}   # black "H"
+  arrow_mm: {tip_y: 75, base_y: 52, base_width: 26}  # black triangle: marks "forward"
+  tag_family: DICT_APRILTAG_36h11
+  tag_size_mm: 50          # black outer border of each tag
+  tag_centres_mm:          # tag id -> centre (x right, y up, origin = pad centre)
+    0: [-150, 90]
+    1: [150, 90]
+    2: [150, -90]
+    3: [-150, -90]
+
+calib_sheet:               # A4 portrait: ChArUco board for camera calibration
+  page_mm: [210, 297]
+  px_per_mm: 10
+  squares: [5, 7]          # columns, rows
+  square_mm: 30
+  marker_mm: 22
+  dictionary: DICT_5X5_100
+
+camera:
+  image_width: 1280        # every photo is resized to this width before use

@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 1: Camera to Pose</title>
+<meta name="claude:search" content="A visual beginner lesson on how a camera turns the 3D world into pixels: pixel grids, the pinhole camera, the intrinsic matrix K, lens distortion, camera calibration with a ChArUco board, 6-DoF pose, AprilTags and solvePnP. Includes an interactive pinhole diagram, worked examples, results from a synthetic demo and a step-by-step to-do list. Like a lab manual for a computer-vision course.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: patient teacher, plain words, one idea per block
+   IDEA: a medicine-box style lab manual: each concept is a labelled rectangle
+   PICTURE: big SVG diagrams of the camera, rays and the pad; an interactive pinhole
+   COLOUR and TYPE: white, emerald block, pale pink block, black; Schibsted Grotesk
+   LAYOUT: full-width bands, picture first in each band, short text beside or below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#0b0f0d,#e8f3ee);--soft:light-dark(#4a5651,#a8bdb3);--em:#00a86b;--emd:light-dark(#007a4e,#3fd49a);--pink:light-dark(#ffd6e0,#3a1d26);--line:light-dark(#d9e2de,#1d3a2d);--card:light-dark(#f4f8f6,#0a2319);--red:#e0453a;--grn:#1f9d55;--blu:#2f6fe0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;text-wrap:balance;margin:0 0 .5em}h1{font-size:clamp(34px,5vw,52px);font-weight:800}h2{font-size:clamp(28px,3.6vw,38px);font-weight:800}h3{font-size:20px;font-weight:600}
+p{max-width:68ch;margin:0 0 1em}.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.small{font-size:14px;color:var(--soft)}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}pre,.scroll{overflow-x:auto}html{scroll-padding-top:72px}
+svg text{font-family:"Schibsted Grotesk",system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--em);color:#04140d}.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:32px;align-items:center}
+.hero p{font-size:19px}.tag{display:inline-block;background:#04140d;color:#fff;padding:4px 10px;border-radius:4px;font-size:14px;font-weight:600;margin-bottom:14px}
+.hero svg{width:100%;height:auto;display:block;overflow:hidden}
+@media(max-width:820px){.hero .wrap{grid-template-columns:1fr}}
+</style>
+<header class="band hero">
+  <div class="wrap">
+    <div>
+      <span class="tag">Lesson 1 of 8 · Week 1</span>
+      <h1>How a camera turns the world into pixels, and how we turn pixels back into a pose</h1>
+      <p>Before any AI, you need to understand the camera. Everything in this project rests on one idea: <b>if you know a camera's "lens numbers" and where some points are in the real world, you can work out exactly where the camera is.</b></p>
+      <p>By the end of this lesson you will have printed the pad, measured your phone's lens, and produced your first exact pose labels.</p>
+    </div>
+    <svg viewBox="0 0 600 420" role="img" aria-label="A camera above a landing pad, with rays going from pad corners to the camera">
+      <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fe0b8"/><stop offset="1" stop-color="#00a86b"/></linearGradient></defs>
+      <polygon points="70,330 530,330 600,410 0,410" fill="#04140d" opacity=".18"/>
+      <polygon points="150,300 450,300 520,380 80,380" fill="#fff" stroke="#04140d" stroke-width="2"/>
+      <polygon points="230,312 370,312 400,358 200,358" fill="#04140d"/>
+      <ellipse cx="300" cy="335" rx="74" ry="18" fill="#fff"/>
+      <text x="300" y="343" text-anchor="middle" font-size="26" font-weight="800" fill="#04140d">H</text>
+      <rect x="160" y="306" width="22" height="12" fill="#04140d"/><rect x="418" y="306" width="22" height="12" fill="#04140d"/>
+      <rect x="100" y="360" width="26" height="14" fill="#04140d"/><rect x="474" y="360" width="26" height="14" fill="#04140d"/>
+      <g stroke="#04140d" stroke-width="1.6" stroke-dasharray="5 5" opacity=".8">
+        <line x1="300" y1="92" x2="171" y2="312"/><line x1="300" y1="92" x2="429" y2="312"/><line x1="300" y1="92" x2="113" y2="367"/><line x1="300" y1="92" x2="487" y2="367"/>
+      </g>
+      <rect x="252" y="52" width="96" height="58" rx="10" fill="#04140d"/><circle cx="300" cy="96" r="17" fill="#ffd6e0" stroke="#fff" stroke-width="3"/><circle cx="300" cy="96" r="6" fill="#04140d"/>
+      <rect x="196" y="66" width="56" height="8" rx="4" fill="#04140d"/><rect x="348" y="66" width="56" height="8" rx="4" fill="#04140d"/>
+      <text x="590" y="30" text-anchor="end" font-size="17" font-weight="600" fill="#04140d">camera (your phone, later a drone)</text>
+      <text x="20" y="404" font-size="17" font-weight="600" fill="#04140d">printed pad + 4 AprilTags</text>
+      <text x="318" y="210" font-size="16" fill="#04140d">rays of light</text>
+    </svg>
+  </div>
+</header>
+
+<style>
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:6px;padding:8px max(5vw,16px);overflow-x:auto}
+.nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:6px 10px;border-radius:6px}.nav a:hover{background:var(--card)}
+@media(max-width:900px){.nav{position:static}}
+</style>
+<nav class="nav scroll" aria-label="Sections">
+  <a href="#map">Project map</a><a href="#pixels">1 Pixels</a><a href="#pinhole">2 Pinhole</a><a href="#k">3 The K matrix</a><a href="#distortion">4 Distortion</a><a href="#calib">5 Calibration</a><a href="#pose">6 Pose</a><a href="#pnp">7 Tags + PnP</a><a href="#demo">8 See it work</a><a href="#todo">Your to-do</a><a href="#quiz">Self-test</a><a href="#words">Words</a>
+</nav>
+
+<style>
+.flow{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-top:18px}
+.step{border:2px solid var(--line);border-radius:8px;padding:12px 10px;background:var(--card);font-size:14px}
+.step b{display:block;font-size:13px;color:var(--soft);font-weight:600}.step.now{background:var(--pink);border-color:#e0457b}
+@media(max-width:900px){.flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="band" id="map"><div class="wrap">
+  <h2>The whole project in one row</h2>
+  <p>We will teach a computer to find the landing pad and its exact pose using only rendered (fake) pictures, then test it on your real photos. This week builds the <b>measuring tools</b>: without them we cannot tell whether the AI is right.</p>
+  <div class="flow">
+    <div class="step now"><b>Week 1 · today</b>Print pad, calibrate camera, exact pose from tags</div>
+    <div class="step"><b>Week 2</b>BlenderProc renders 1000s of fake photos with labels</div>
+    <div class="step"><b>Week 3</b>Take 300–500 real photos (test set)</div>
+    <div class="step"><b>Week 4</b>Train detector (CNN and transformer)</div>
+    <div class="step"><b>Week 5</b>Train keypoint model → pose</div>
+    <div class="step"><b>Week 6</b>Experiments: what closes the fake-to-real gap?</div>
+    <div class="step"><b>Week 7</b>Fast model (ONNX), live camera, ROS 2</div>
+    <div class="step"><b>Week 8</b>Report and results</div>
+  </div>
+</div></section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:36px;align-items:center}
+.box{background:var(--card);border-left:6px solid var(--em);padding:16px 18px;border-radius:6px;margin:12px 0}
+.pinkbox{background:var(--pink);border-left-color:#e0457b}
+.figsvg{width:100%;height:auto;display:block;overflow:hidden}
+@media(max-width:820px){.two{grid-template-columns:1fr}}
+</style>
+<section class="band" id="pixels" style="background:var(--card)"><div class="wrap two">
+  <svg class="figsvg" viewBox="0 0 520 380" role="img" aria-label="A photo as a grid of numbered squares with u to the right and v downwards">
+    <g id="grid"></g>
+    <line x1="60" y1="40" x2="470" y2="40" stroke="var(--red)" stroke-width="3" marker-end="url(#ar)"/>
+    <line x1="60" y1="40" x2="60" y2="350" stroke="var(--grn)" stroke-width="3" marker-end="url(#ag)"/>
+    <defs><marker id="ar" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10z" fill="var(--red)"/></marker><marker id="ag" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10z" fill="var(--grn)"/></marker></defs>
+    <text x="474" y="46" font-size="18" font-weight="800" fill="var(--red)">u</text><text x="52" y="372" font-size="18" font-weight="800" fill="var(--grn)">v</text>
+    <text x="24" y="34" font-size="14" fill="currentColor">(0,0)</text>
+  </svg>
+  <div>
+    <h2>1 · A photo is just a grid of numbers</h2>
+    <p>A digital photo is a table of tiny squares called <b>pixels</b>. Each pixel stores how bright it is: <b>0 = black, 255 = white</b> (a colour photo stores three such numbers: blue, green, red).</p>
+    <p>Every pixel has an address <b>(u, v)</b>: <span style="color:var(--red)"><b>u</b> counts columns to the right</span>, <span style="color:var(--grn)"><b>v</b> counts rows downwards</span>. The top-left pixel is (0, 0). Note: <b>v grows down</b>, the opposite of a school graph.</p>
+    <div class="box">In this project every photo is resized to <b>1280 pixels wide</b>. A phone photo in landscape becomes <b>1280 × 960</b>. Why fixed? Because the lens numbers we measure in section 5 are in pixels of that size.</div>
+  </div>
+</div></section>
+
+<style>
+.ctrl{display:grid;grid-template-columns:auto minmax(0,1fr) 5.5em;gap:8px 12px;align-items:center;margin:14px 0}
+.ctrl input[type=range]{width:100%;height:44px;accent-color:var(--em)}
+.ctrl output{font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
+.result{font-size:clamp(26px,3.4vw,40px);font-weight:800;color:var(--emd);font-variant-numeric:tabular-nums}
+.pinfig{position:relative;min-height:300px}.pinfig>svg{position:absolute;inset:0;width:100%;height:100%}
+</style>
+<section class="band" id="pinhole"><div class="wrap">
+  <h2>2 · The pinhole camera: why far things look small</h2>
+  <p>Imagine a dark box with a tiny hole. Light from every point in the world travels in a straight line through the hole and hits the back wall. That is a camera. One rule follows from it, using similar triangles:</p>
+  <div class="box" style="font-size:20px"><b>pixel offset from the centre = f × (sideways distance ÷ forward distance)</b><br><span class="small">f is the focal length measured in pixels. Your phone: roughly f ≈ 1000 px at 1280 wide.</span></div>
+  <div class="two" style="align-items:start">
+    <div class="pinfig" id="pinfig"><svg id="pinsvg" role="img" aria-label="Side view of a pinhole camera with an object and a ray of light"></svg></div>
+    <div>
+      <h3>Try it: move the object</h3>
+      <div class="ctrl"><label for="z">Forward distance Z</label><input id="z" type="range" min="0.3" max="3" step="0.05" value="1"><output id="zo">1.00 m</output>
+      <label for="x">Sideways X</label><input id="x" type="range" min="-0.3" max="0.3" step="0.01" value="0.1"><output id="xo">0.10 m</output></div>
+      <p class="small">Camera: f = 1000 px, centre column cx = 640 (the middle of 1280).</p>
+      <div>The point lands at column <span class="result" id="u">u = 740</span></div>
+      <p id="why" class="small"></p>
+      <div class="box pinkbox"><b>The big idea:</b> a photo loses the distance Z. A small thing close up and a big thing far away can look identical. To get distance back we need <b>points whose real size we know</b> (the tags).</div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.matrix{display:inline-grid;grid-template-columns:repeat(3,minmax(64px,auto));gap:6px 18px;padding:10px 22px;border-left:3px solid var(--ink);border-right:3px solid var(--ink);border-radius:8px;font-size:22px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
+.matrix span.k{color:var(--emd)}
+.legend td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}.legend{border-collapse:collapse;width:100%}
+</style>
+<section class="band" id="k" style="background:var(--card)"><div class="wrap two">
+  <div>
+    <h2>3 · The K matrix: four numbers that describe your lens</h2>
+    <p>The rule from section 2, written for both directions (u and v), needs only four numbers. Computer-vision people pack them into a 3 × 3 table called <b>K</b> (the "intrinsic matrix"):</p>
+    <div class="matrix" aria-label="K matrix"><span class="k">fx</span><span>0</span><span class="k">cx</span><span>0</span><span class="k">fy</span><span class="k">cy</span><span>0</span><span>0</span><span>1</span></div>
+    <p class="small" style="margin-top:10px">The zeros and the 1 are always there; they just make the maths tidy.</p>
+  </div>
+  <table class="legend"><tbody>
+    <tr><td><b>fx, fy</b></td><td>Focal length in pixels: how much the lens "zooms". Bigger = narrower view. Usually fx ≈ fy.</td></tr>
+    <tr><td><b>cx, cy</b></td><td>Pixel where the centre of the lens points, close to the image middle (≈ 640, 480).</td></tr>
+    <tr><td><b>Why it matters</b></td><td>With K, any pixel becomes a <b>direction in 3D</b>. Without K, a pixel is just a position on a screen.</td></tr>
+    <tr><td><b>Trap</b></td><td>K belongs to <b>one</b> image size and zoom. Rotate the phone to portrait or zoom in, and K is wrong. Our code refuses such photos.</td></tr>
+  </tbody></table>
+</div></section>
+
+<section class="band" id="distortion"><div class="wrap two">
+  <svg class="figsvg" viewBox="0 0 560 260" role="img" aria-label="Left: a straight grid. Right: the same grid bent outwards by a lens">
+    <g id="straight" transform="translate(20,20)"></g><g id="bent" transform="translate(300,20)"></g>
+    <text x="130" y="252" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">perfect pinhole</text>
+    <text x="410" y="252" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">real lens ("barrel")</text>
+  </svg>
+  <div>
+    <h2>4 · Lens distortion: real lenses bend straight lines</h2>
+    <p>A real lens is not a perfect pinhole. Straight lines near the edges of the photo curve outwards (phones) or inwards. The curve is described by a few more numbers, the <b>distortion coefficients</b> (k1, k2, p1, p2, k3).</p>
+    <p>Once we know them, OpenCV can <b>undistort</b> a photo: bend it back so straight lines are straight again. Our calibration saves an <code>undistort_example.png</code> so you can see this on your own phone.</p>
+  </div>
+</div></section>
+
+<style>.imgcard{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px}.imgcard img{width:100%;height:auto;display:block}</style>
+<section class="band" id="calib" style="background:var(--pink)"><div class="wrap two">
+  <div>
+    <h2>5 · Calibration: measuring your lens with a printed board</h2>
+    <p>How do we find K and the distortion numbers? We photograph something whose geometry we know <b>exactly</b>: the A4 <b>ChArUco board</b> (a chessboard with little ArUco codes inside the white squares, so each corner has its own name).</p>
+    <ol>
+      <li>You take <b>15–25 photos</b> of the board: tilted, rotated, near, far, and in <b>every part of the frame</b>, corners too.</li>
+      <li>OpenCV finds each named corner in each photo (pixels).</li>
+      <li>It searches for the one set of lens numbers that makes the known board corners land on the found pixels in all photos at once.</li>
+      <li>The leftover mismatch is the <b>RMS reprojection error</b>. <b>Below 0.5 px is very good, below 1 px is fine.</b></li>
+    </ol>
+    <p class="small">Why ChArUco and not a plain chessboard? It still works when part of the board is outside the photo, and blurry corners can be skipped.</p>
+  </div>
+  <div class="imgcard"><img src="calib_board.png" alt="The ChArUco calibration board generated for this project"><p class="small" style="margin:8px 0 0;color:#4a5651">Your A4 calibration board (outputs/targets/calib_board_A4.pdf). 30 mm squares.</p></div>
+</div></section>
+
+<section class="band" id="pose"><div class="wrap two">
+  <svg class="figsvg" viewBox="0 0 560 400" role="img" aria-label="The pad frame: x to the right, y forward towards the arrow, z up. A camera above it with position and rotation">
+    <polygon points="120,300 420,300 500,370 40,370" fill="var(--card)" stroke="currentColor" stroke-width="2"/>
+    <polygon points="210,308 330,308 360,352 180,352" fill="currentColor"/>
+    <polygon points="270,312 260,324 280,324" fill="var(--bg)"/>
+    <line x1="270" y1="330" x2="400" y2="330" stroke="var(--red)" stroke-width="5" marker-end="url(#ar)"/><text x="406" y="336" font-size="20" font-weight="800" fill="var(--red)">x</text>
+    <line x1="270" y1="330" x2="300" y2="268" stroke="var(--grn)" stroke-width="5" marker-end="url(#ag)"/><text x="302" y="262" font-size="20" font-weight="800" fill="var(--grn)">y</text>
+    <line x1="270" y1="330" x2="270" y2="200" stroke="var(--blu)" stroke-width="5"/><polygon points="270,190 263,206 277,206" fill="var(--blu)"/><text x="250" y="196" font-size="20" font-weight="800" fill="var(--blu)">z</text>
+    <g transform="translate(410,70) rotate(18)"><rect x="-40" y="-24" width="80" height="48" rx="8" fill="currentColor"/><circle r="14" fill="var(--pink)"/><circle r="5" fill="currentColor"/></g>
+    <line x1="270" y1="330" x2="405" y2="80" stroke="currentColor" stroke-dasharray="6 6"/>
+    <text x="350" y="160" font-size="15" fill="currentColor">position: x, y, z</text>
+    <text x="550" y="30" text-anchor="end" font-size="15" fill="currentColor">rotation: roll, pitch, yaw</text>
+  </svg>
+  <div>
+    <h2>6 · Pose = 6 numbers: where the camera is and where it looks</h2>
+    <p>"6-DoF pose" means 6 degrees of freedom:</p>
+    <ul>
+      <li><b>3 for position</b>: how far right (x), forward (y) and up (z) the camera is from the pad centre.</li>
+      <li><b>3 for rotation</b>: how it is tilted sideways (roll), nose up/down (pitch) and turned (yaw).</li>
+    </ul>
+    <p>Our pad has its own coordinate system, the <b>pad frame</b>: origin at the pad centre, <span style="color:var(--red)"><b>x right</b></span>, <span style="color:var(--grn)"><b>y forward towards the arrow</b></span>, <span style="color:var(--blu)"><b>z up out of the paper</b></span>. The little arrow on the pad exists for one reason: without it the H looks the same when turned 180°, and the yaw would be ambiguous.</p>
+    <div class="box">OpenCV stores rotation as <code>rvec</code> (3 numbers: an axis and an angle packed together) and position as <code>tvec</code>. Our code also turns them into plain words: <b>height above the pad</b> and <b>tilt</b> (0° = looking straight down).</div>
+  </div>
+</div></section>
+
+<style>
+.pnp{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center;margin:20px 0}
+.pnp div.b{border:2px solid var(--ink);border-radius:8px;padding:14px;background:var(--bg);font-size:15px;min-height:120px}
+.pnp div.b b{display:block;font-size:17px;margin-bottom:4px}.pnp .op{font-size:28px;font-weight:800;text-align:center}
+.pnp .out{background:var(--em)!important;color:#04140d;border-color:var(--em)!important}
+@media(max-width:900px){.pnp{grid-template-columns:1fr}.pnp .op{transform:rotate(90deg)}}
+</style>
+<section class="band" id="pnp" style="background:var(--card)"><div class="wrap">
+  <h2>7 · AprilTags + PnP: exact labels with no hand-labelling</h2>
+  <p><b>AprilTags</b> are black-and-white squares like simple QR codes. A detector finds their <b>4 corners</b> very precisely and reads their <b>id</b>. We printed 4 of them (ids 0–3) at known places around the pad, 50 mm wide. So for every tag corner we know its <b>real 3D position on the paper</b>.</p>
+  <div class="pnp">
+    <div class="b"><b>3D points</b>up to 16 tag corners, in metres, from <code>configs/pad.yaml</code></div><div class="op">+</div>
+    <div class="b"><b>2D pixels</b>the same corners found in your photo by the tag detector</div><div class="op">+</div>
+    <div class="b"><b>K + distortion</b>your lens numbers from calibration</div><div class="op">→</div>
+    <div class="b out"><b>solvePnP</b>the one camera pose that makes them line up = <b>ground truth</b></div>
+  </div>
+  <p><b>PnP</b> = "Perspective-n-Point": given n points whose 3D position and 2D pixel you know, find the pose. Then we use that pose to <b>project our 9 pad keypoints</b> (4 square corners, 4 H corners, the arrow tip) into the photo. Those pixel positions become the <b>labels</b> for the real test set.</p>
+  <div class="box pinkbox"><b>Later twist:</b> the AI model must find the pose <b>from the pad alone</b>. We will crop the tags out of the test photos so it cannot cheat by reading them. The tags are only our ruler.</div>
+</div></section>
+
+<style>
+.gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.gallery figure{margin:0}.gallery img{width:100%;height:auto;border-radius:8px;border:1px solid var(--line);display:block}
+.gallery figcaption{font-size:14px;margin-top:6px}
+table.res{border-collapse:collapse;width:100%;margin:16px 0;font-variant-numeric:tabular-nums}table.res th,table.res td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}table.res td.n{text-align:right;white-space:nowrap}
+@media(max-width:700px){.gallery{grid-template-columns:1fr}}
+</style>
+<section class="band" id="demo"><div class="wrap">
+  <h2>8 · See it work: fake photos with a known answer</h2>
+  <p>Before you print anything, <code>padpose demo</code> makes four fake photos of the pad sheet from camera positions we choose, then runs the real ground-truth code on them. Because we placed the camera ourselves, we know the right answer and can check the code. <b>This is the simplest possible synthetic data</b>; BlenderProc in Week 2 does the same with light, shadows and textures.</p>
+  <div class="gallery">
+    <figure><img src="demo_straight_down_0.6m.jpg" alt="Pad seen straight from above, all four tags found, pose drawn"><figcaption><b>Straight down, 0.6 m.</b> All 4 tags found (green). Blue = pad outline, red dots = keypoints, axes red/green/blue = x/y/z. Error 1.5 mm.</figcaption></figure>
+    <figure><img src="demo_tilted_30deg_0.8m.jpg" alt="Pad seen from a 30 degree angle"><figcaption><b>Tilted 30°, 0.8 m away.</b> The paper looks like a trapezoid: that is perspective. Error 5 mm.</figcaption></figure>
+    <figure><img src="demo_side_47deg_1.0m.jpg" alt="Pad seen from the side at 47 degrees"><figcaption><b>From the side, 47°, 1 m.</b> Only 3 tags found (one is too squashed), still enough. Error 2 mm.</figcaption></figure>
+    <figure><img src="demo_far_and_low_1.5m.jpg" alt="Pad far away and at a low angle, no pose"><figcaption><b>Far and low, 1.5 m.</b> Tags only ~10 px wide: 1 found, 2 needed, so <b>no pose</b>. This tells you the limit for your photos.</figcaption></figure>
+  </div>
+  <div class="scroll"><table class="res"><thead><tr><th>View</th><th>True distance</th><th>Estimated</th><th>Position error</th><th>Tags used</th></tr></thead><tbody>
+    <tr><td>Straight down</td><td class="n">0.600 m</td><td class="n">0.600 m</td><td class="n">1.5 mm</td><td>0, 1, 2, 3</td></tr>
+    <tr><td>Tilted 30°</td><td class="n">0.798 m</td><td class="n">0.797 m</td><td class="n">5.2 mm</td><td>0, 1, 2, 3</td></tr>
+    <tr><td>Side 47°</td><td class="n">0.996 m</td><td class="n">0.996 m</td><td class="n">2.1 mm</td><td>0, 1, 2</td></tr>
+    <tr><td>Far and low</td><td class="n">1.487 m</td><td class="n">–</td><td class="n">no pose</td><td>1 only</td></tr>
+  </tbody></table></div>
+  <p class="small">The 8 automatic tests in <code>tests/test_week1.py</code> check the same things every time the code changes: tags drawn where the geometry says, keypoints on the black shapes, pose within 1 cm, and calibration recovering a known focal length within 2 %.</p>
+</div></section>
+
+<style>
+.todo{counter-reset:s;display:grid;gap:14px}
+.todo>li{list-style:none;counter-increment:s;display:grid;grid-template-columns:52px minmax(0,1fr);gap:14px;background:var(--card);border-radius:8px;padding:16px}
+.todo>li::before{content:counter(s);display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--em);color:#04140d;font-weight:800;font-size:20px}
+.cmd{position:relative;background:#04140d;color:#d8f5e8;border-radius:6px;padding:12px 70px 12px 14px;margin:8px 0;font-size:14px}
+.cmd pre{margin:0;white-space:pre}.cmd button{position:absolute;top:8px;right:8px;min-height:32px;padding:4px 10px;border:0;border-radius:4px;background:var(--em);color:#04140d;font:600 13px "Schibsted Grotesk",sans-serif;cursor:pointer}
+.cmd button:focus-visible{outline:3px solid #ffd6e0}
+.todo ul{margin:6px 0 0;padding-left:20px}
+</style>
+<section class="band" id="todo" style="background:var(--pink)"><div class="wrap">
+  <h2>Your to-do for Week 1</h2>
+  <p>The code is already in <code>C:\dev\sim2real-pad-pose</code>. Do these in order; each step says what you should see.</p>
+  <ol class="todo">
+    <li><div><h3>Install Ubuntu inside Windows (WSL2), one time</h3>
+      <p>Open <b>PowerShell as Administrator</b> and run the line below. Restart when asked, then open "Ubuntu" from the Start menu and choose a username and password.</p>
+      <div class="cmd"><pre>wsl --install -d Ubuntu-24.04</pre><button type="button">Copy</button></div>
+      <p class="small">Why: most robotics and perception teams work on Linux. From now on, this project runs in Ubuntu. Your Windows files are visible in Ubuntu under <code>/mnt/c/</code>.</p></div></li>
+    <li><div><h3>Install the basic tools in Ubuntu, one time</h3>
+      <div class="cmd"><pre>sudo apt update &amp;&amp; sudo apt install -y python3-venv python3-pip make git</pre><button type="button">Copy</button></div></div></li>
+    <li><div><h3>Set up the project and run the tests</h3>
+      <p>First time only: two files had to be saved under other names (Windows protects them). The first two lines below put them in place.</p>
+      <div class="cmd"><pre>cd /mnt/c/dev/sim2real-pad-pose
+mv Makefile.txt Makefile
+mkdir -p .github/workflows &amp;&amp; mv ci.yml .github/workflows/ci.yml
+make setup
+. .venv/bin/activate
+make test</pre><button type="button">Copy</button></div>
+      <p>You should see <b>8 passed</b>. Your prompt now starts with <code>(.venv)</code>. Every new Ubuntu window: <code>cd</code> to the folder and run <code>. .venv/bin/activate</code> again.</p></div></li>
+    <li><div><h3>Make the printable sheets and the demo</h3>
+      <div class="cmd"><pre>make targets
+make demo</pre><button type="button">Copy</button></div>
+      <p>Open <code>C:\dev\sim2real-pad-pose\outputs\targets</code> and <code>outputs\demo</code> in Windows Explorer. You should see the same pictures as in this lesson.</p></div></li>
+    <li><div><h3>Print, then measure</h3>
+      <ul><li><code>pad_sheet_A3.pdf</code> on <b>A3</b>, <code>calib_board_A4.pdf</code> on <b>A4</b>, both at <b>100 % / "actual size"</b>, never "fit to page". A copy shop prints A3 for little money.</li>
+      <li>Measure the <b>100 mm bar</b> with a ruler. If it is 99 mm, write <code>print_scale: 0.99</code> in <code>configs/pad.yaml</code>. Only A4 printer? Print the A3 file "fit to page" on A4, the bar becomes ~70.7 mm: then set <code>print_scale: 0.707</code>.</li>
+      <li>Tape both sheets <b>flat</b> onto cardboard. Bent paper = wrong 3D points.</li></ul></div></li>
+    <li><div><h3>Take 15–25 calibration photos of the A4 board</h3>
+      <ul><li>Phone in <b>landscape</b>, <b>1× zoom</b>, no portrait mode. Same settings for all photos in this project.</li>
+      <li>Good light, sharp photos. Board tilted up to ~45°, near and far, and placed in <b>all parts of the frame</b>: centre, edges, corners.</li>
+      <li>Copy them to <code>C:\dev\sim2real-pad-pose\data\raw\calib\</code>, then run:</li></ul>
+      <div class="cmd"><pre>make calibrate</pre><button type="button">Copy</button></div>
+      <p>Look at the <b>RMS error</b> (aim below 1 px) and open <code>outputs/calib/coverage.png</code>: the blue dots should cover the whole picture.</p></div></li>
+    <li><div><h3>Take 5–10 test photos of the pad and get your first labels</h3>
+      <ul><li>Pad flat on the floor, photos from 0.5–1.5 m, straight down and tilted, all 4 tags visible if possible.</li>
+      <li>Copy them to <code>data\raw\real\</code>, then run:</li></ul>
+      <div class="cmd"><pre>make gtpose</pre><button type="button">Copy</button></div>
+      <p>Open <code>outputs/gtpose/overlays/</code>: the blue outline should sit exactly on the black square, the red dots on the corners. Measure your phone's height with a tape and compare with the "height" printed on the image.</p></div></li>
+    <li><div><h3>Send me</h3><p>The terminal output of <code>make calibrate</code> and <code>make gtpose</code>, plus a screenshot of one overlay and of <code>coverage.png</code>. Then we start Week 2: BlenderProc.</p></div></li>
+  </ol>
+</div></section>
+
+<style>details{background:var(--card);border-radius:8px;padding:12px 16px;margin:10px 0}summary{cursor:pointer;font-weight:600;min-height:28px}details p{margin:8px 0 0}</style>
+<section class="band" id="quiz"><div class="wrap">
+  <h2>Self-test: can you explain these out loud?</h2>
+  <p>These are real interview questions for perception roles. Try answering before opening.</p>
+  <details><summary>Why does a single photo not tell you how far away something is?</summary><p>The pinhole rule divides by distance Z: a small object close up and a large one far away land on the same pixels. You need known sizes (tags, a known pad) or a second view (stereo) to get distance back.</p></details>
+  <details><summary>What is in the K matrix, and why is it tied to one image size?</summary><p>fx, fy (focal length in pixels) and cx, cy (where the optical axis hits the image). All four are in pixels, so resizing, cropping, rotating to portrait or zooming changes them.</p></details>
+  <details><summary>What does an RMS reprojection error of 0.4 px mean?</summary><p>After calibration, the known board corners, projected with the found camera numbers, land on average 0.4 px away from where the detector found them. Low means the model of the camera fits the photos well. It does not prove the photos covered the whole frame: check coverage too.</p></details>
+  <details><summary>Why use ChArUco instead of a plain chessboard?</summary><p>Every corner has an identity from the ArUco codes, so partial views and occlusions still work, and wrong matches are rare.</p></details>
+  <details><summary>What does solvePnP need, and what does it return?</summary><p>Known 3D points, their 2D pixels, K and distortion. It returns the rotation (rvec) and translation (tvec) of the object relative to the camera.</p></details>
+  <details><summary>Why is there an arrow on the pad?</summary><p>An H in a square looks identical after a 180° turn, so yaw would be ambiguous and keypoint labels could swap. The arrow breaks the symmetry.</p></details>
+  <details><summary>Why can you trust ground truth from tags more than hand-clicked labels?</summary><p>Tag corners are found to sub-pixel accuracy and all 16 corners are combined in one fit, while a person clicking corners is off by several pixels and inconsistent. We also check it: reprojection error and the measured camera height.</p></details>
+</div></section>
+
+<style>.words{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}.words div{border:1px solid var(--line);border-radius:8px;padding:12px}.words b{display:block}</style>
+<section class="band" id="words" style="background:var(--card)"><div class="wrap">
+  <h2>Words to know</h2>
+  <div class="words">
+    <div><b>Pixel (u, v)</b>One square of the photo; u = column, v = row (down).</div>
+    <div><b>Intrinsics / K</b>The camera's own numbers: fx, fy, cx, cy.</div>
+    <div><b>Distortion</b>How the lens bends lines; k1, k2, p1, p2, k3.</div>
+    <div><b>Extrinsics / pose</b>Where the camera is and how it is turned: rvec + tvec.</div>
+    <div><b>6-DoF</b>3 position + 3 rotation numbers.</div>
+    <div><b>Calibration</b>Finding K and distortion from photos of a known board.</div>
+    <div><b>Reprojection error</b>Pixel distance between where a known point should appear and where it was found.</div>
+    <div><b>ChArUco</b>Chessboard + ArUco codes; used for calibration.</div>
+    <div><b>AprilTag</b>Printed square code; gives id + 4 precise corners.</div>
+    <div><b>PnP</b>Perspective-n-Point: pose from known 3D–2D point pairs.</div>
+    <div><b>Keypoint</b>A named point on an object (here 9 on the pad); our model will predict them.</div>
+    <div><b>Ground truth</b>The correct answer we compare the model against.</div>
+    <div><b>Synthetic data</b>Rendered images with perfect labels; next week with BlenderProc.</div>
+    <div><b>WSL2</b>Real Ubuntu Linux running inside Windows.</div>
+  </div>
+  <p class="small" style="margin-top:20px">Lesson 1 of the project "From Rendered to Real". Code: <code>C:\dev\sim2real-pad-pose</code>.</p>
+</div></section>
+
+<script>
+{
+  const NS = 'http://www.w3.org/2000/svg';
+  // pixel grid (section 1)
+  const g = document.getElementById('grid');
+  let cells = '';
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 8; c++) {
+    const v = Math.round(255 * (0.5 + 0.5 * Math.sin(c * 0.9 + r * 0.6)));
+    const x = 60 + c * 50, y = 40 + r * 50;
+    cells += `<rect x="${x}" y="${y}" width="50" height="50" fill="rgb(${v},${v},${v})" stroke="#888" stroke-width="1"/>`;
+    if ((r + c) % 3 === 0) cells += `<text x="${x + 25}" y="${y + 31}" text-anchor="middle" font-size="13" fill="${v > 128 ? '#000' : '#fff'}">${v}</text>`;
+  }
+  g.innerHTML = cells;
+
+  // distortion grids (section 4)
+  const grid = (bend) => {
+    let p = '';
+    const n = 8, S = 220;
+    const map = (x, y) => { const dx = x / S - 0.5, dy = y / S - 0.5, r2 = dx * dx + dy * dy, k = 1 + bend * r2; return [S * (0.5 + dx * k), S * (0.5 + dy * k)]; };
+    for (let i = 0; i <= n; i++) {
+      let a = '', b = '';
+      for (let j = 0; j <= 40; j++) {
+        const t = j * S / 40, s = i * S / n;
+        const [x1, y1] = map(s, t), [x2, y2] = map(t, s);
+        a += (j ? 'L' : 'M') + x1.toFixed(1) + ',' + y1.toFixed(1);
+        b += (j ? 'L' : 'M') + x2.toFixed(1) + ',' + y2.toFixed(1);
+      }
+      p += `<path d="${a}" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="${b}" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
+    }
+    return p;
+  };
+  document.getElementById('straight').innerHTML = grid(0);
+  document.getElementById('bent').innerHTML = grid(-0.45);
+
+  // interactive pinhole (section 2)
+  const s = document.getElementById('pinsvg'), zi = document.getElementById('z'), xi = document.getElementById('x');
+  const draw = () => {
+    const W = s.clientWidth, H = s.clientHeight;
+    if (!W || !H) return;
+    const Z = +zi.value, X = +xi.value;
+    const cy = H / 2, camX = Math.max(60, W * 0.12), plane = camX + Math.min(70, W * 0.11);
+    const scaleZ = (W - camX - 50) / 3, scaleX = (H * 0.38) / 0.3;
+    const ox = camX + Z * scaleZ, oy = cy - X * scaleX;
+    const py = cy - (X * scaleX) * (plane - camX) / (ox - camX);
+    const u = Math.round(1000 * X / Z + 640);
+    s.innerHTML = `
+      <line x1="0" y1="${cy}" x2="${W}" y2="${cy}" stroke="currentColor" stroke-dasharray="4 6" opacity=".4"/>
+      <rect x="${camX - 46}" y="${cy - 30}" width="46" height="60" rx="6" fill="currentColor"/>
+      <circle cx="${camX}" cy="${cy}" r="5" fill="#00a86b"/>
+      <line x1="${plane}" y1="${cy - H * 0.42}" x2="${plane}" y2="${cy + H * 0.42}" stroke="#e0457b" stroke-width="4"/>
+      <line x1="${ox}" y1="${oy}" x2="${camX}" y2="${cy}" stroke="#00a86b" stroke-width="2.5"/>
+      <line x1="${ox}" y1="${cy}" x2="${ox}" y2="${oy}" stroke="currentColor" stroke-width="2"/>
+      <circle cx="${ox}" cy="${oy}" r="9" fill="#e0453a"/>
+      <circle cx="${plane}" cy="${py}" r="7" fill="#e0453a" stroke="#fff" stroke-width="2"/>
+      <text x="${camX - 46}" y="${cy + 52}" font-size="14" fill="currentColor">camera</text>
+      <text x="${plane + 8}" y="${cy - H * 0.42 + 14}" font-size="14" fill="#e0457b">image</text>
+      <text x="${Math.min(ox + 12, W - 90)}" y="${oy - 12}" font-size="14" fill="currentColor">object</text>
+      <text x="${(camX + ox) / 2}" y="${cy + 22}" text-anchor="middle" font-size="14" fill="currentColor">Z = ${Z.toFixed(2)} m</text>`;
+    document.getElementById('zo').textContent = Z.toFixed(2) + ' m';
+    document.getElementById('xo').textContent = X.toFixed(2) + ' m';
+    document.getElementById('u').textContent = 'u = ' + u;
+    document.getElementById('why').textContent = `1000 × ${X.toFixed(2)} ÷ ${Z.toFixed(2)} = ${(1000 * X / Z).toFixed(0)} px from the centre column 640. Double Z and the offset halves.`;
+  };
+  zi.addEventListener('input', draw); xi.addEventListener('input', draw);
+  const ro = new ResizeObserver(draw); ro.observe(s);
+  draw();
+
+  // copy buttons
+  for (const b of document.querySelectorAll('.cmd button')) {
+    b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = 'Copied'; }
+      catch (e) { b.textContent = 'Select + Ctrl+C'; }
+      setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+    });
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+# photos, renders and models stay local (large)
+data/raw/**
+!data/raw/**/.gitkeep
+outputs/**
+!outputs/.gitkeep

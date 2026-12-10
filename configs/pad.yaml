@@ -1,7 +1,7 @@
 # Geometry of the printed sheets. All lengths in millimetres, as printed at 100 %.
 # If your printout is not exactly this size, measure the 100 mm scale bar and set
 # print_scale (e.g. 0.995). Every 3D point is multiplied by it.
-print_scale: 1.0
+print_scale: 0.97         # measured: the 100 mm bar printed as 97 mm (10 Dec)
 
 pad_sheet:                 # A3 landscape: landing pad + 4 AprilTags for ground truth
   page_mm: [420, 297]

@@ -8,7 +8,7 @@ from padpose.camera import Camera, calibrate
 from padpose.synthview import board_plane_from_px, default_K, look_at, pad_plane_from_px, warp_plane
 from padpose.tags import detect_tags, estimate_pose
 
-CFG = targets.load_config("configs/pad.yaml")
+CFG = {**targets.load_config("configs/pad.yaml"), "print_scale": 1.0}  # tests use the nominal sizes
 GEO = targets.PadGeometry.from_config(CFG)
 SIZE = (1280, 960)
 

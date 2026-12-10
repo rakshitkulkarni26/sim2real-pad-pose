@@ -14,6 +14,7 @@ dependencies = [
   "opencv-python-headless>=4.8",
   "pyyaml>=6.0",
   "matplotlib>=3.7",
+  "h5py>=3.9",
 ]
 
 [project.optional-dependencies]
@@ -34,3 +35,7 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff.lint.per-file-ignores]
+# BlenderProc must be imported before anything else in scripts run by Blender
+"scripts/render_pads.py" = ["E402", "I001"]

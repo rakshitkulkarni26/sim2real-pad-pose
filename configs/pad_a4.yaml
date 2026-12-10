@@ -1,0 +1,30 @@
+# Geometry of the printed sheets. All lengths in millimetres, as printed at 100 %.
+# If your printout is not exactly this size, measure the 100 mm scale bar and set
+# print_scale (e.g. 0.995). Every 3D point is multiplied by it.
+print_scale: 0.97         # measured: the 100 mm bar printed as 97 mm (10 Dec)
+
+pad_sheet:                 # A4 landscape version (when A3 printing is not available)
+  page_mm: [297, 210]
+  px_per_mm: 10            # resolution of the printable image
+  pad_square_mm: 130       # black square
+  circle_radius_mm: 58     # white circle inside it
+  h_mm: {height: 65, width: 50, bar: 13}   # black "H"
+  arrow_mm: {tip_y: 54, base_y: 38, base_width: 19}  # black triangle: marks "forward"
+  tag_family: DICT_APRILTAG_36h11
+  tag_size_mm: 40          # black outer border of each tag
+  tag_centres_mm:          # tag id -> centre (x right, y up, origin = pad centre)
+    0: [-112, 68]
+    1: [112, 68]
+    2: [112, -68]
+    3: [-112, -68]
+
+calib_sheet:               # A4 portrait: ChArUco board for camera calibration
+  page_mm: [210, 297]
+  px_per_mm: 10
+  squares: [5, 7]          # columns, rows
+  square_mm: 30
+  marker_mm: 22
+  dictionary: DICT_5X5_100
+
+camera:
+  image_width: 1280        # every photo is resized to this width before use

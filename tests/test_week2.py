@@ -187,6 +187,11 @@ def test_self_check_catches_an_empty_mask(tmp_path):
     }
     rgb, depth, seg = fake_render(meta, sheet, ppm, centre)
     (tmp_path / "hdf5").mkdir()
-    write_like_blenderproc(tmp_path / "hdf5" / "0.hdf5", rgb, depth, np.zeros_like(seg), meta)
+    far = np.full_like(depth, 50.0)  # nothing in front of the pad
+    write_like_blenderproc(tmp_path / "hdf5" / "0.hdf5", rgb, far, np.zeros_like(seg), meta)
+    # same empty mask, but a box stands on the pad (depth 10 cm in front): honestly hidden, not a bug
+    write_like_blenderproc(
+        tmp_path / "hdf5" / "1.hdf5", rgb, np.full_like(depth, 0.1), np.zeros_like(seg), meta
+    )
     stats = synth.export(tmp_path / "hdf5", tmp_path / "dataset", PAD, RENDER, SHEET_M)
-    assert stats["failed_self_check"] == 1 and stats["kept"] == 0
+    assert stats["failed_self_check"] == 1 and stats["too_hidden"] == 1 and stats["kept"] == 0

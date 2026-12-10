@@ -112,6 +112,7 @@ def label_view(meta: dict, segmap: np.ndarray, geo: targets.PadGeometry, sheet_m
         "K": K.round(4).tolist(),
         "keypoint_names": names,
         "keypoints": kps,
+        "keypoints_z": [round(float(v), 4) for v in z],  # distance along the optical axis, m
         "bbox_xywh": [
             round(float(x0), 1),
             round(float(y0), 1),
@@ -128,6 +129,21 @@ def label_view(meta: dict, segmap: np.ndarray, geo: targets.PadGeometry, sheet_m
         "scene": meta.get("scene"),
         "view": meta.get("view"),
     }
+
+
+def covered_by_object(lab: dict, depth: np.ndarray) -> bool:
+    """True if, at the keypoints inside the image, something is closer to the camera than the pad.
+
+    Used when the pad mask is empty: a box standing on the pad is fine (pad hidden); an empty
+    mask with nothing in front of the pad means the mask is broken.
+    """
+    H, W = depth.shape
+    closer = [
+        float(depth[int(v), int(u)]) < z - 0.005
+        for (u, v, _), z in zip(lab["keypoints"], lab["keypoints_z"], strict=True)
+        if 0 <= u < W and 0 <= v < H
+    ]
+    return bool(closer) and float(np.mean(closer)) > 0.5
 
 
 def read_hdf5(path: Path) -> dict:
@@ -154,7 +170,7 @@ def export(hdf5_dir: Path, out: Path, pad_cfg: dict, render_cfg: dict, sheet_m) 
         )
     stats = {"rendered": len(files), "kept": 0, "too_hidden": 0, "failed_self_check": 0}
     brightness, overexposed = [], 0
-    with open(out / "labels.jsonl", "w") as fl:
+    with open(out / "labels.jsonl", "w") as fl, open(out / "dropped.jsonl", "w") as fd:
         for f in files:
             d = read_hdf5(f)
             lab = label_view(d["meta"], d["segmap"], geo, sheet_m)
@@ -163,15 +179,25 @@ def export(hdf5_dir: Path, out: Path, pad_cfg: dict, render_cfg: dict, sheet_m) 
             # ... and a sheet that should be clearly in view but has no mask pixels at all means
             # the mask itself is broken (this caught a real renderer bug), not that it is hidden
             no_mask = lab["sheet_px"] > 0.01 * d["segmap"].size and not (d["segmap"] == 1).any()
+            if no_mask and covered_by_object(lab, d["depth"]):
+                no_mask = False  # an object really stands on top of the whole pad: just hidden
             if no_mask or (lab["sheet_occluded"] < 0.05 and lab["sheet_iou"] < rules["min_sheet_iou"]):
                 stats["failed_self_check"] += 1
+                fd.write(json.dumps({"file": f.name, "reason": "self_check", **lab}) + "\n")
                 continue
             if n_vis < rules["min_visible_keypoints"]:
                 stats["too_hidden"] += 1
+                fd.write(json.dumps({"file": f.name, "reason": "hidden", **lab}) + "\n")
                 continue
             gray = d["rgb"].mean(axis=2)
+            if float((gray >= 250).mean()) > rules.get("max_white_fraction", 1.0):
+                stats["overexposed_dropped"] = stats.get("overexposed_dropped", 0) + 1
+                fd.write(json.dumps({"file": f.name, "reason": "overexposed", **lab}) + "\n")
+                continue
             brightness.append(float(gray.mean()))
-            overexposed += int((gray >= 250).mean() > 0.3)  # a third of the image pure white
+            white = float((gray >= 250).mean())
+            overexposed += int(white > 0.3)  # a third of the image pure white
+            lab["brightness"], lab["white_fraction"] = round(float(gray.mean()), 1), round(white, 3)
             name = f"{f.stem.zfill(6)}.png"
             cv2.imwrite(str(out / "images" / name), cv2.cvtColor(d["rgb"], cv2.COLOR_RGB2BGR))
             depth_mm = np.clip(np.nan_to_num(d["depth"], posinf=0) * 1000, 0, 65535).astype(np.uint16)

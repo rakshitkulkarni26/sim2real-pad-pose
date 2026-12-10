@@ -150,7 +150,10 @@ def _synth(cfg, args) -> None:
         )
     elif args.step == "export":
         st = json.loads((args.setup / "setup.json").read_text())
-        if st["render"] != rcfg:
+        # the "export" rules may change any time; everything else must match what Blender used
+        if {k: v for k, v in st["render"].items() if k != "export"} != {
+            k: v for k, v in rcfg.items() if k != "export"
+        }:
             print(
                 f"  WARNING: {args.render_config} changed after 'synth prepare'. The renders used the old\n"
                 "  settings stored in setup.json. Run 'synth prepare' again, then render again.\n"
@@ -159,10 +162,11 @@ def _synth(cfg, args) -> None:
         print(f"  rendered views     : {stats['rendered']}")
         print(f"  kept               : {stats['kept']}")
         print(f"  dropped, pad hidden: {stats['too_hidden']}")
+        print(f"  dropped, too bright: {stats.get('overexposed_dropped', 0)}  (more than 60 % pure white)")
         print(f"  failed self-check  : {stats['failed_self_check']}  (should be 0)")
         print(f"  mean brightness    : {stats['mean_brightness']}  (0-255; your real photos are about 110)")
-        print(f"  overexposed images : {stats['overexposed']}  (a third or more pure white)")
-        print(f"\nDataset: {args.dataset}  (images/, depth/, masks/, labels.jsonl)")
+        print(f"  very bright, kept  : {stats['overexposed']}  (a third or more pure white)")
+        print(f"\nDataset: {args.dataset}  (images/, depth/, masks/, labels.jsonl, dropped.jsonl)")
     else:
         import matplotlib
 

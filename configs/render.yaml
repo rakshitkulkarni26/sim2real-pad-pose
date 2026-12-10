@@ -41,3 +41,4 @@ ground:
 export:
   min_visible_keypoints: 3         # drop views where the pad is almost hidden
   min_sheet_iou: 0.9               # self-check: rendered mask vs projected sheet must agree
+  max_white_fraction: 0.6          # drop blown-out images (more than 60 % pure white; about 1 % of renders)

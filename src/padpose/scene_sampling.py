@@ -118,7 +118,7 @@ def sample_scene(rng: np.random.Generator, cfg: dict) -> dict:
             "photo_tiles": float(rng.uniform(2, 12)),
             "color_a": rng.uniform(0.02, 0.9, 3).tolist(),
             "color_b": rng.uniform(0.02, 0.9, 3).tolist(),
-            "noise_scale": float(rng.uniform(2, 60)),
+            "noise_scale": _u(rng, ground.get("pattern_scale", [2, 60])),
             "noise_detail": float(rng.uniform(0, 12)),
             "roughness": float(rng.uniform(0.3, 1.0)),
         },
@@ -128,6 +128,7 @@ def sample_scene(rng: np.random.Generator, cfg: dict) -> dict:
             "azimuth_deg": float(rng.uniform(0, 360)),
             "color": [1.0, float(rng.uniform(0.85, 1.0)), float(rng.uniform(0.7, 1.0))],
         },
+        "exposure": _u(rng, light.get("exposure", [0.0, 0.0])),
         "ambient": {"strength": _u(rng, light["ambient"]), "color": rng.uniform(0.5, 1.0, 3).tolist()},
         "point_light": {
             "on": bool(rng.uniform() < light["point_light_prob"]),

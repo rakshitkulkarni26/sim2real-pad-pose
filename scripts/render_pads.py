@@ -18,6 +18,7 @@ import json
 import sys
 from pathlib import Path
 
+import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -40,6 +41,7 @@ args.out.mkdir(parents=True, exist_ok=True)
 bproc.init()
 bproc.camera.set_intrinsics_from_K_matrix(K, W, H)
 bproc.renderer.set_max_amount_of_samples(cfg["samples"])
+bproc.renderer.set_output_format(view_transform=cfg.get("view_transform", "Standard"))
 bproc.renderer.enable_depth_output(activate_antialiasing=False)
 bproc.renderer.enable_segmentation_output(map_by=["category_id"], default_values={"category_id": 0})
 
@@ -113,6 +115,7 @@ def build(scene):
     sun.set_energy(s["strength"])
     sun.set_color(s["color"])
     sun.set_rotation_euler([np.radians(90 - s["elevation_deg"]), 0.0, np.radians(s["azimuth_deg"])])
+    bpy.context.scene.view_settings.exposure = scene["exposure"]
     a = scene["ambient"]
     bproc.renderer.set_world_background(a["color"], strength=a["strength"])
     p = scene["point_light"]
@@ -120,6 +123,12 @@ def build(scene):
         lamp = bproc.types.Light(light_type="POINT", name="lamp")
         lamp.set_location(p["location"])
         lamp.set_energy(p["energy"])
+
+    # Segmentation works through Blender's "object index" pass. BlenderProc numbers the objects
+    # only when enable_segmentation_output() is called, i.e. before this scene existed, so every
+    # new object would get index 0 (= background) and the mask would be empty. Number them here.
+    for k, obj in enumerate(bproc.object.get_all_mesh_objects()):
+        obj.blender_obj.pass_index = k + 1
 
     for v in scene["views"]:
         cam2world_blender = bproc.math.change_source_coordinate_frame_of_transformation_matrix(

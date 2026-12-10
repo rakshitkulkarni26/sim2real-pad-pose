@@ -150,11 +150,18 @@ def _synth(cfg, args) -> None:
         )
     elif args.step == "export":
         st = json.loads((args.setup / "setup.json").read_text())
+        if st["render"] != rcfg:
+            print(
+                f"  WARNING: {args.render_config} changed after 'synth prepare'. The renders used the old\n"
+                "  settings stored in setup.json. Run 'synth prepare' again, then render again.\n"
+            )
         stats = synth.export(args.hdf5, args.dataset, cfg, rcfg, st["sheet_m"])
         print(f"  rendered views     : {stats['rendered']}")
         print(f"  kept               : {stats['kept']}")
         print(f"  dropped, pad hidden: {stats['too_hidden']}")
         print(f"  failed self-check  : {stats['failed_self_check']}  (should be 0)")
+        print(f"  mean brightness    : {stats['mean_brightness']}  (0-255; your real photos are about 110)")
+        print(f"  overexposed images : {stats['overexposed']}  (a third or more pure white)")
         print(f"\nDataset: {args.dataset}  (images/, depth/, masks/, labels.jsonl)")
     else:
         import matplotlib

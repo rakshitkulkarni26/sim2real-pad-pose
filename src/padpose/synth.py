@@ -120,6 +120,7 @@ def label_view(meta: dict, segmap: np.ndarray, geo: targets.PadGeometry, sheet_m
         ],
         "sheet_iou": round(iou, 4),
         "sheet_occluded": round(max(occluded, 0.0), 4),
+        "sheet_px": int(drawn.sum()),
         "distance_m": meta.get("distance_m"),
         "tilt_deg": meta.get("tilt_deg"),
         "ground": meta.get("ground"),
@@ -147,19 +148,30 @@ def export(hdf5_dir: Path, out: Path, pad_cfg: dict, render_cfg: dict, sheet_m) 
     for sub in ("images", "depth", "masks"):
         (out / sub).mkdir(parents=True, exist_ok=True)
     files = sorted(hdf5_dir.glob("*.hdf5"), key=lambda p: int(p.stem) if p.stem.isdigit() else p.stem)
+    if not files:
+        raise SystemExit(
+            f"No .hdf5 files in {hdf5_dir}: run the blenderproc step first (and check it had no errors)."
+        )
     stats = {"rendered": len(files), "kept": 0, "too_hidden": 0, "failed_self_check": 0}
+    brightness, overexposed = [], 0
     with open(out / "labels.jsonl", "w") as fl:
         for f in files:
             d = read_hdf5(f)
             lab = label_view(d["meta"], d["segmap"], geo, sheet_m)
             n_vis = sum(k[2] for k in lab["keypoints"])
             # the IoU check is only meaningful when the sheet is mostly unhidden and in view
-            if lab["sheet_occluded"] < 0.05 and lab["sheet_iou"] < rules["min_sheet_iou"]:
+            # ... and a sheet that should be clearly in view but has no mask pixels at all means
+            # the mask itself is broken (this caught a real renderer bug), not that it is hidden
+            no_mask = lab["sheet_px"] > 0.01 * d["segmap"].size and not (d["segmap"] == 1).any()
+            if no_mask or (lab["sheet_occluded"] < 0.05 and lab["sheet_iou"] < rules["min_sheet_iou"]):
                 stats["failed_self_check"] += 1
                 continue
             if n_vis < rules["min_visible_keypoints"]:
                 stats["too_hidden"] += 1
                 continue
+            gray = d["rgb"].mean(axis=2)
+            brightness.append(float(gray.mean()))
+            overexposed += int((gray >= 250).mean() > 0.3)  # a third of the image pure white
             name = f"{f.stem.zfill(6)}.png"
             cv2.imwrite(str(out / "images" / name), cv2.cvtColor(d["rgb"], cv2.COLOR_RGB2BGR))
             depth_mm = np.clip(np.nan_to_num(d["depth"], posinf=0) * 1000, 0, 65535).astype(np.uint16)
@@ -167,6 +179,8 @@ def export(hdf5_dir: Path, out: Path, pad_cfg: dict, render_cfg: dict, sheet_m) 
             cv2.imwrite(str(out / "masks" / name), (d["segmap"] == 1).astype(np.uint8) * 255)
             fl.write(json.dumps({"image": f"images/{name}", **lab}) + "\n")
             stats["kept"] += 1
+    stats["mean_brightness"] = round(float(np.mean(brightness)), 1) if brightness else None
+    stats["overexposed"] = overexposed
     (out / "export_stats.json").write_text(json.dumps(stats, indent=1))
     return stats
 
@@ -202,6 +216,8 @@ def draw_labels(img: np.ndarray, lab: dict, mask: np.ndarray | None = None) -> n
 
 def contact_sheet(dataset: Path, n: int = 16, cols: int = 4, seed: int = 0) -> np.ndarray:
     labels = load_labels(dataset)
+    if not labels:
+        raise SystemExit(f"{dataset}/labels.jsonl is empty: nothing to preview yet.")
     rng = np.random.default_rng(seed)
     pick = rng.choice(len(labels), size=min(n, len(labels)), replace=False)
     tiles = []

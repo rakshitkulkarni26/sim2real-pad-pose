@@ -85,14 +85,18 @@ def _aruco_dict(name: str):
     return cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, name))
 
 
-def render_pad_sheet(cfg: dict) -> tuple[np.ndarray, float, tuple[float, float]]:
+def render_pad_sheet(
+    cfg: dict, with_tags: bool = True, px_per_mm: float | None = None
+) -> tuple[np.ndarray, float, tuple[float, float]]:
     """Draw the A3 pad sheet as a white image with black shapes.
 
+    ``with_tags=False`` gives the sheet as the learned model will see it: real test
+    photos have the tags painted out, and synthetic renders never contain them.
     Returns the image, the pixels per mm and the pixel position of the pad centre.
     Pixel rows grow downwards, the pad's y grows upwards: one sign flip.
     """
     p = cfg["pad_sheet"]
-    ppm = p["px_per_mm"]
+    ppm = px_per_mm or p["px_per_mm"]
     W, H = int(p["page_mm"][0] * ppm), int(p["page_mm"][1] * ppm)
     img = np.full((H, W), 255, np.uint8)
     u0, v0 = W / 2, H / 2
@@ -120,7 +124,7 @@ def render_pad_sheet(cfg: dict) -> tuple[np.ndarray, float, tuple[float, float]]
 
     d = _aruco_dict(p["tag_family"])
     size_px = int(round(p["tag_size_mm"] * ppm))
-    for tag_id, (cx, cy) in p["tag_centres_mm"].items():
+    for tag_id, (cx, cy) in (p["tag_centres_mm"] if with_tags else {}).items():
         tag = cv2.aruco.generateImageMarker(d, int(tag_id), size_px, borderBits=1)
         u, v = px(cx - p["tag_size_mm"] / 2, cy + p["tag_size_mm"] / 2)
         img[v : v + size_px, u : u + size_px] = tag
@@ -134,7 +138,8 @@ def render_pad_sheet(cfg: dict) -> tuple[np.ndarray, float, tuple[float, float]]
             max(1, ppm // 4),
         )
 
-    _scale_bar(img, ppm, (int(15 * ppm), H - int(12 * ppm)))
+    # bottom middle, between the two lower tags
+    _scale_bar(img, ppm, (int(u0 - 50 * ppm), H - int(12 * ppm)))
     return img, ppm, (u0, v0)
 
 
@@ -170,7 +175,7 @@ def _scale_bar(img: np.ndarray, ppm: int, origin: tuple[int, int]) -> None:
     cv2.putText(
         img,
         "100 mm - measure me",
-        (u + 105 * ppm, v),
+        (u, v - int(6 * ppm)),  # above the bar, so it never runs into the tags
         cv2.FONT_HERSHEY_SIMPLEX,
         0.3 * ppm,
         0,
@@ -194,6 +199,10 @@ def save_pdf(img: np.ndarray, page_mm: tuple[float, float], path: Path) -> None:
     plt.close(fig)
 
 
+def _paper_name(page_mm) -> str:
+    return {(297, 420): "A3", (210, 297): "A4"}.get(tuple(sorted(page_mm)), f"{page_mm[0]}x{page_mm[1]}mm")
+
+
 def write_targets(cfg: dict, out_dir: Path) -> list[Path]:
     """Create the two printable PDFs plus PNG previews."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -201,7 +210,7 @@ def write_targets(cfg: dict, out_dir: Path) -> list[Path]:
     calib, _ = render_calib_sheet(cfg)
     files = []
     for name, img, page in (
-        ("pad_sheet_A3", pad, cfg["pad_sheet"]["page_mm"]),
+        ("pad_sheet_" + _paper_name(cfg["pad_sheet"]["page_mm"]), pad, cfg["pad_sheet"]["page_mm"]),
         ("calib_board_A4", calib, cfg["calib_sheet"]["page_mm"]),
     ):
         pdf = out_dir / f"{name}.pdf"

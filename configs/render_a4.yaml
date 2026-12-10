@@ -1,0 +1,40 @@
+# A4 pad version of render.yaml (use with --config configs/pad_a4.yaml). Only the camera distance differs.
+# Every range [a, b] is sampled uniformly. Lengths in metres, angles in degrees.
+
+image: {width: 640, height: 480}   # renders are made at this size (the model's input size)
+camera_file: outputs/calib/camera.yaml   # your calibrated K, scaled to the size above; if missing, a default K
+texture_px_per_mm: 4               # resolution of the pad texture (A3 -> 1680 x 1188 px)
+
+views_per_scene: 4                 # camera positions rendered per scene (cheaper than new scenes)
+samples: 48                        # Cycles samples per pixel: more = less noise, slower
+seed: 0
+
+pad:
+  yaw_deg: [0, 360]                # pad rotation on the ground
+  offset_m: 0.3                    # pad centre moves within +-0.3 m of the world origin
+
+camera:
+  distance_m: [0.25, 1.1]          # A4 pad: smaller tags, so closer photos (ground truth is good up to ~1 m)
+  tilt_deg: [0, 55]                # 0 = straight down, 55 = quite oblique
+  roll_deg: [-180, 180]            # image rotation around the optical axis
+  look_at_offset_m: 0.15           # the pad is not always in the image centre (or fully in view)
+
+light:
+  sun_strength: [0.5, 6.0]
+  sun_elevation_deg: [15, 90]
+  ambient: [0.05, 1.0]             # sky / room light from all directions
+  point_light_prob: 0.4            # sometimes a lamp: harder shadows, hot spots
+
+distractors:
+  count: [0, 8]                    # random boxes, balls, cones, cylinders
+  size_m: [0.03, 0.25]
+  radius_m: 0.6                    # placed within this radius of the pad (may cover part of it)
+
+ground:
+  mode: procedural                 # procedural | photo | mixed  (RQ1: randomization vs realism)
+  photo_dir: data/raw/ground_textures   # used by photo/mixed: your own photos of floors, grass, asphalt
+  size_m: 6.0
+
+export:
+  min_visible_keypoints: 3         # drop views where the pad is almost hidden
+  min_sheet_iou: 0.9               # self-check: rendered mask vs projected sheet must agree

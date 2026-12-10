@@ -106,7 +106,14 @@ def calibrate(images: list[np.ndarray], board, min_corners: int = 8) -> tuple[Ca
         raise RuntimeError(
             f"only {len(used)} usable photos (need >= 5, better 15-25) with >= {min_corners} corners"
         )
-    rms, K, dist, _, _, _, _, per_view = cv2.calibrateCameraExtended(obj_pts, img_pts, size, None, None)
+    # Phone cameras have square pixels (fx = fy) and are already mostly undistorted by the phone,
+    # so we fix the aspect ratio and the 6th-order distortion term k3. Freeing them lets the fit
+    # explain noise with unrealistic values (we saw k3 = -6.5 and fx/fy differing by 2 %).
+    K0 = np.array([[size[0], 0, size[0] / 2], [0, size[0], size[1] / 2], [0, 0, 1]], float)
+    flags = cv2.CALIB_USE_INTRINSIC_GUESS | cv2.CALIB_FIX_ASPECT_RATIO | cv2.CALIB_FIX_K3
+    rms, K, dist, _, _, _, _, per_view = cv2.calibrateCameraExtended(
+        obj_pts, img_pts, size, K0, None, flags=flags
+    )
     for i, err in zip(used, per_view.ravel(), strict=True):
         per_image[i]["reprojection_px"] = float(err)
     cam = Camera(K, dist, size, float(rms))

@@ -30,9 +30,17 @@ def main(argv: list[str] | None = None) -> None:
     g.add_argument("--images", type=Path, default=Path("data/raw/real"))
     g.add_argument("--camera", type=Path, default=Path("outputs/calib/camera.yaml"))
     g.add_argument("--out", type=Path, default=Path("outputs/gtpose"))
+    s = sub.add_parser("synth", help="synthetic data: prepare -> (blenderproc) -> export -> preview")
+    s.add_argument("step", choices=["prepare", "export", "preview"])
+    s.add_argument("--render-config", type=Path, default=Path("configs/render.yaml"))
+    s.add_argument("--setup", type=Path, default=Path("outputs/synth/setup"))
+    s.add_argument("--hdf5", type=Path, default=Path("outputs/synth/hdf5"))
+    s.add_argument("--dataset", type=Path, default=Path("outputs/synth/dataset"))
     args = ap.parse_args(argv)
     cfg = targets.load_config(args.config)
-    {"targets": _targets, "demo": _demo, "calibrate": _calibrate, "gtpose": _gtpose}[args.cmd](cfg, args)
+    {"targets": _targets, "demo": _demo, "calibrate": _calibrate, "gtpose": _gtpose, "synth": _synth}[
+        args.cmd
+    ](cfg, args)
 
 
 def _targets(cfg, args) -> None:
@@ -126,3 +134,51 @@ def _gtpose(cfg, args) -> None:
             )
             print(f"  {f.name}: {msg}")
     print(f"\nPose found in {n_ok}/{len(files)} photos. Labels: {args.out}/labels.jsonl")
+
+
+def _synth(cfg, args) -> None:
+    from . import synth
+
+    rcfg = targets.load_config(args.render_config)
+    if args.step == "prepare":
+        st = synth.prepare(cfg, rcfg, args.setup)
+        print(f"  texture : {st['texture']}  (pad without tags)")
+        print(f"  camera  : {st['width']}x{st['height']}, {st['K_source']}")
+        print(f"  ground  : mode {rcfg['ground']['mode']}, {len(st['ground_photos'])} photos")
+        print(
+            f"\nNext: blenderproc run scripts/render_pads.py {args.setup}/setup.json {args.hdf5} --scenes 5"
+        )
+    elif args.step == "export":
+        st = json.loads((args.setup / "setup.json").read_text())
+        stats = synth.export(args.hdf5, args.dataset, cfg, rcfg, st["sheet_m"])
+        print(f"  rendered views     : {stats['rendered']}")
+        print(f"  kept               : {stats['kept']}")
+        print(f"  dropped, pad hidden: {stats['too_hidden']}")
+        print(f"  failed self-check  : {stats['failed_self_check']}  (should be 0)")
+        print(f"\nDataset: {args.dataset}  (images/, depth/, masks/, labels.jsonl)")
+    else:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        out = args.dataset / "preview"
+        out.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(out / "contact_sheet.png"), synth.contact_sheet(args.dataset))
+        labs = synth.load_labels(args.dataset)
+        fig, ax = plt.subplots(1, 4, figsize=(15, 3.2))
+        ax[0].hist([lab["distance_m"] for lab in labs], 20, color="#3b6ea5")
+        ax[0].set_xlabel("camera distance (m)")
+        ax[1].hist([lab["tilt_deg"] for lab in labs], 20, color="#3b6ea5")
+        ax[1].set_xlabel("tilt from straight down (deg)")
+        ax[2].hist(
+            [sum(k[2] for k in lab["keypoints"]) for lab in labs], np.arange(11) - 0.5, color="#3b6ea5"
+        )
+        ax[2].set_xlabel("visible keypoints (of 9)")
+        ax[3].hist([np.sqrt(lab["bbox_xywh"][2] * lab["bbox_xywh"][3]) for lab in labs], 20, color="#3b6ea5")
+        ax[3].set_xlabel("pad size in image (px, sqrt of box area)")
+        for a in ax:
+            a.set_ylabel("images")
+        fig.tight_layout()
+        fig.savefig(out / "statistics.png", dpi=110)
+        print(f"  {len(labs)} images. Wrote {out}/contact_sheet.png and {out}/statistics.png")

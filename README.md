@@ -19,7 +19,7 @@ A drone that lands on its own has to know exactly where the landing pad is: its 
 | Week | Content | Status |
 |---|---|---|
 | 1 | Printable pad + AprilTags, camera calibration (ChArUco), ground-truth pose from tags (OpenCV PnP), synthetic sanity check | ✅ code, ⏳ your photos |
-| 2 | BlenderProc scene generator with pose, depth and segmentation labels | ⏳ |
+| 2 | BlenderProc scene generator with pose, depth and segmentation labels; label export with a self-check | ✅ code, ⏳ your first renders |
 | 3 | Real test set (300–500 photos, varied light and weather) | ⏳ |
 | 4–5 | CNN and transformer detectors + keypoint models | ⏳ |
 | 6 | Experiments RQ1–5 | ⏳ |
@@ -37,6 +37,16 @@ make calibrate   # after putting photos of the A4 board into data/raw/calib
 make gtpose      # after putting photos of the A3 pad into data/raw/real
 ```
 
+Synthetic data (Week 2):
+
+```bash
+pip install blenderproc && blenderproc quickstart      # once: downloads Blender (~400 MB)
+padpose synth prepare                                   # pad texture (no tags) + setup.json
+blenderproc run scripts/render_pads.py outputs/synth/setup/setup.json outputs/synth/hdf5 --scenes 5
+padpose synth export                                    # .hdf5 -> images/, depth/, masks/, labels.jsonl
+padpose synth preview                                   # contact sheet + statistics
+```
+
 ## How ground truth works
 
 ```
@@ -47,6 +57,18 @@ detected tag corners in the photo (px)  ─┘                                 =
 
 Four AprilTags around the pad give an exact pose for every real photo, with no hand-labelling. The learned model must later find the pose from the pad alone (the tags are cropped out).
 
+## How synthetic data works
+
+```
+configs/render.yaml ─► scene_sampling.py (numpy, tested) ─► render_pads.py (Blender) ─► .hdf5: RGB, depth, mask, poses
+                                                                                          │
+           labels.jsonl: pose, 9 keypoints + visibility, box  ◄── synth.py export ◄───────┘
+                         self-check: rendered mask must match the projected sheet (IoU ≥ 0.9)
+```
+
+Every scene is random: ground pattern or photo, sun and lamp, 0–8 distractor objects, camera at
+0.35–1.6 m and 0–55° tilt. Scene *i* is always the same scene (seeded), so runs can be resumed and repeated.
+
 ## Layout
 
 ```
@@ -55,6 +77,10 @@ src/padpose/targets.py  pad frame, keypoints, printable PDFs
 src/padpose/camera.py   photo loading, ChArUco calibration
 src/padpose/tags.py     AprilTag detection, ground-truth pose (PnP), overlays
 src/padpose/synthview.py fake photos of a flat sheet with a known pose
+configs/render.yaml     ranges for random scenes (camera, light, ground, distractors)
+src/padpose/scene_sampling.py  random scenes as numbers (runs in normal Python and in Blender)
+scripts/render_pads.py  BlenderProc renderer (run with `blenderproc run`)
+src/padpose/synth.py    texture + setup, label export, preview
 docs/lessons/           step-by-step lessons
 ```
 

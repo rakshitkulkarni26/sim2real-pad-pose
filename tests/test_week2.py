@@ -171,3 +171,22 @@ def test_prepare_writes_texture_without_tags(tmp_path):
 
     assert detect_tags(tex, GEO.tag_family) == {}  # no tags for the model to cheat with
     assert np.allclose(st["sheet_m"], SHEET_M)
+
+
+def test_self_check_catches_an_empty_mask(tmp_path):
+    """Blender once rendered every object with index 0, so the mask was empty. Export must flag
+    that as a failed self-check, not quietly drop the views as 'pad hidden'."""
+    sheet, ppm, centre = targets.render_pad_sheet(PAD, with_tags=False, px_per_mm=4)
+    M = np.array(camera_pose([0, 0, 0], 0.9, 25, 40, 0))
+    meta = {
+        "K": K.tolist(),
+        "width": W,
+        "height": H,
+        "cam2world_cv": M.tolist(),
+        "pad2world": np.eye(4).tolist(),
+    }
+    rgb, depth, seg = fake_render(meta, sheet, ppm, centre)
+    (tmp_path / "hdf5").mkdir()
+    write_like_blenderproc(tmp_path / "hdf5" / "0.hdf5", rgb, depth, np.zeros_like(seg), meta)
+    stats = synth.export(tmp_path / "hdf5", tmp_path / "dataset", PAD, RENDER, SHEET_M)
+    assert stats["failed_self_check"] == 1 and stats["kept"] == 0

@@ -6,6 +6,7 @@ camera_file: outputs/calib/camera.yaml   # your calibrated K, scaled to the size
 texture_px_per_mm: 4               # resolution of the pad texture (A3 -> 1680 x 1188 px)
 
 views_per_scene: 4                 # camera positions rendered per scene (cheaper than new scenes)
+view_transform: Standard          # colour look like a phone photo (BlenderProc's default "Filmic" looks flat and pastel)
 samples: 48                        # Cycles samples per pixel: more = less noise, slower
 seed: 0
 
@@ -20,10 +21,11 @@ camera:
   look_at_offset_m: 0.15           # the pad is not always in the image centre (or fully in view)
 
 light:
-  sun_strength: [0.5, 6.0]
+  sun_strength: [0.3, 3.0]        # tuned 10 Dec: 0.5-6 gave washed-out white images
   sun_elevation_deg: [15, 90]
-  ambient: [0.05, 1.0]             # sky / room light from all directions
+  ambient: [0.02, 0.4]             # sky / room light from all directions
   point_light_prob: 0.4            # sometimes a lamp: harder shadows, hot spots
+  exposure: [-1.5, 0.3]            # camera brightness in stops: darker and brighter photos
 
 distractors:
   count: [0, 8]                    # random boxes, balls, cones, cylinders
@@ -34,6 +36,7 @@ ground:
   mode: procedural                 # procedural | photo | mixed  (RQ1: randomization vs realism)
   photo_dir: data/raw/ground_textures   # used by photo/mixed: your own photos of floors, grass, asphalt
   size_m: 6.0
+  pattern_scale: [15, 300]         # how fine the floor pattern is (higher = finer, like wood grain or asphalt)
 
 export:
   min_visible_keypoints: 3         # drop views where the pad is almost hidden

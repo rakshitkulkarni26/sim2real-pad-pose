@@ -250,7 +250,8 @@ def contact_sheet(dataset: Path, n: int = 16, cols: int = 4, seed: int = 0) -> n
     for i in pick:
         lab = labels[i]
         img = cv2.imread(str(dataset / lab["image"]))
-        mask = cv2.imread(str(dataset / lab["image"].replace("images/", "masks/")), cv2.IMREAD_GRAYSCALE)
+        mask_file = dataset / lab["image"].replace("images/", "masks/")
+        mask = cv2.imread(str(mask_file), cv2.IMREAD_GRAYSCALE) if mask_file.exists() else None
         tiles.append(cv2.resize(draw_labels(img, lab, mask), (320, 240)))
     while len(tiles) % cols:
         tiles.append(np.zeros_like(tiles[0]))

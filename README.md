@@ -19,9 +19,9 @@ A drone that lands on its own has to know exactly where the landing pad is: its 
 | Week | Content | Status |
 |---|---|---|
 | 1 | Printable pad + AprilTags, camera calibration (ChArUco), ground-truth pose from tags (OpenCV PnP), synthetic sanity check | ✅ code, ⏳ your photos |
-| 2 | BlenderProc scene generator with pose, depth and segmentation labels; label export with a self-check | ✅ code, ⏳ your first renders |
-| 3 | Real test set (300–500 photos, varied light and weather) | ⏳ |
-| 4–5 | CNN and transformer detectors + keypoint models | ⏳ |
+| 2 | BlenderProc scene generator with pose, depth and segmentation labels; label export with a self-check | ✅ 3,746 images |
+| 3 | Real test set: phone photos with AprilTag ground truth, tags inpainted, coverage check | ✅ 62 clean + 26 occluded |
+| 4–5 | Keypoint model (ResNet-18 heatmaps) → PnP pose; later a transformer for comparison | ✅ code, ⏳ first GPU run |
 | 6 | Experiments RQ1–5 | ⏳ |
 | 7 | ONNX export, speed, ROS 2 node, live camera pipeline | ⏳ |
 | 8 | Report | ⏳ |
@@ -57,6 +57,16 @@ detected tag corners in the photo (px)  ─┘                                 =
 
 Four AprilTags around the pad give an exact pose for every real photo, with no hand-labelling. The learned model must later find the pose from the pad alone (the tags are cropped out).
 
+Training and the real exam (Weeks 3–4):
+
+```bash
+padpose --config configs/pad_a4.yaml realset --images data/raw/real/set1 --out outputs/realset/set1 --render-config configs/render_a4.yaml
+pip install -e ".[train]"                                   # PyTorch (GPU)
+padpose --config configs/pad_a4.yaml train --run runs/baseline
+padpose --config configs/pad_a4.yaml evaluate --run runs/baseline \
+    --set outputs/realset/set1 outputs/realset/set1_occluded --render-config configs/render_a4.yaml
+```
+
 ## How synthetic data works
 
 ```
@@ -81,6 +91,11 @@ configs/render.yaml     ranges for random scenes (camera, light, ground, distrac
 src/padpose/scene_sampling.py  random scenes as numbers (runs in normal Python and in Blender)
 scripts/render_pads.py  BlenderProc renderer (run with `blenderproc run`)
 src/padpose/synth.py    texture + setup, label export, preview
+src/padpose/realset.py  real test set: tag ground truth, undistort, inpaint tags, coverage
+src/padpose/kpdata.py   image cache, augmentation, heatmap targets and decoding
+src/padpose/kpmodel.py  ResNet-18 keypoint network; keypoints -> pose (PnP with outlier removal)
+src/padpose/kptrain.py  training loop, validation by scene, evaluation and overlays
+configs/train.yaml      training settings
 docs/lessons/           step-by-step lessons
 ```
 

@@ -19,6 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7.4", "ruff>=0.5"]
+train = ["torch>=2.2", "torchvision>=0.17"]
 
 [project.scripts]
 padpose = "padpose.cli:main"

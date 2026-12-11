@@ -1,0 +1,138 @@
+"""Data for the keypoint model: a fast image cache, augmentation and heatmap targets.
+
+The synthetic dataset and the real test sets share one label format (labels.jsonl):
+640x480 images, 9 keypoints [u, v, visible] in pixels, the camera K and the true pose.
+Reading thousands of PNGs from the Windows drive every epoch is slow in WSL, so each
+set is read once, shrunk to the network input size and stored in one .npz file.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+LABEL_W, LABEL_H = 640, 480  # size the labels refer to (renders and processed real photos)
+
+
+# ------------------------------------------------------------------ cache
+def load_set(dataset: Path, size: tuple[int, int], cache_dir: Path = Path("outputs/cache")) -> dict:
+    """Images (N, H, W, 3) uint8 BGR at ``size``, keypoints (N, 9, 3) at ``size``, plus the raw labels."""
+    labels = [json.loads(line) for line in (dataset / "labels.jsonl").read_text().splitlines() if line]
+    if not labels:
+        raise SystemExit(f"{dataset}/labels.jsonl is empty")
+    key = hashlib.md5((str(dataset.resolve()) + str(size) + str(len(labels))).encode()).hexdigest()[:10]
+    cache = cache_dir / f"{dataset.name}_{size[0]}x{size[1]}_{key}.npz"
+    if cache.exists():
+        z = np.load(cache)
+        images = z["images"]
+    else:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        images = np.empty((len(labels), size[1], size[0], 3), np.uint8)
+        for i, lab in enumerate(labels):
+            img = cv2.imread(str(dataset / lab["image"]))
+            if img is None:
+                raise FileNotFoundError(dataset / lab["image"])
+            images[i] = cv2.resize(img, size, interpolation=cv2.INTER_AREA)
+        np.savez(cache, images=images)
+    kps = np.array([lab["keypoints"] for lab in labels], np.float32)
+    kps[..., 0] *= size[0] / LABEL_W
+    kps[..., 1] *= size[1] / LABEL_H
+    return {"images": images, "keypoints": kps, "labels": labels}
+
+
+def split_by_scene(labels: list[dict], val_fraction: float, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """Train / validation indices. The 4 views of one scene always land on the same side,
+    otherwise validation would contain near-copies of training images (a leak)."""
+    scenes = np.array([lab.get("scene", i) for i, lab in enumerate(labels)])
+    uniq = np.unique(scenes)
+    rng = np.random.default_rng(seed)
+    val_scenes = set(rng.choice(uniq, size=max(1, round(val_fraction * len(uniq))), replace=False).tolist())
+    is_val = np.array([s in val_scenes for s in scenes])
+    return np.flatnonzero(~is_val), np.flatnonzero(is_val)
+
+
+# ------------------------------------------------------------------ augmentation
+def augment(img: np.ndarray, kps: np.ndarray, rng: np.random.Generator, cfg: dict):
+    """Random zoom, rotation, shift (keypoints move along) and camera-like colour changes."""
+    H, W = img.shape[:2]
+    kps = kps.copy()
+    s = rng.uniform(*cfg["scale"])
+    a = rng.uniform(-cfg["rotate_deg"], cfg["rotate_deg"])
+    M = cv2.getRotationMatrix2D((W / 2, H / 2), a, s)
+    M[:, 2] += rng.uniform(-cfg["shift"], cfg["shift"], 2) * [W, H]
+    # replicate the border: a mirrored border could contain a second, fake pad
+    img = cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    kps[:, :2] = kps[:, :2] @ M[:, :2].T + M[:, 2]
+    inside = (kps[:, 0] >= 0) & (kps[:, 0] < W) & (kps[:, 1] >= 0) & (kps[:, 1] < H)
+    kps[:, 2] *= inside
+
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV).astype(np.float32)
+    hsv[..., 0] = (hsv[..., 0] + rng.uniform(-1, 1) * cfg["hue_deg"] / 2) % 180  # OpenCV hue is 0..180
+    hsv[..., 1] *= 1 + rng.uniform(-1, 1) * cfg["saturation"]
+    img = cv2.cvtColor(np.clip(hsv, 0, 255).astype(np.uint8), cv2.COLOR_HSV2BGR).astype(np.float32)
+    mean = img.mean()
+    img = (img - mean) * (1 + rng.uniform(-1, 1) * cfg["contrast"]) + mean  # contrast around the mean
+    img = img + rng.uniform(-1, 1) * cfg["brightness"] * 128  # brightness
+    if rng.uniform() < cfg["blur_prob"]:
+        k = int(rng.choice([3, 5]))
+        img = cv2.GaussianBlur(img, (k, k), 0)
+    img = img + rng.normal(0, rng.uniform(0, cfg["noise_std"]), img.shape)
+    img = np.clip(img, 0, 255).astype(np.uint8)
+    if rng.uniform() < cfg["jpeg_prob"]:
+        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, int(rng.integers(30, 90))])
+        img = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+    return img, kps
+
+
+# ------------------------------------------------------------------ heatmaps
+def to_heatmap_coords(uv: np.ndarray, stride: int) -> np.ndarray:
+    """Image pixel -> heatmap cell coordinates (pixel centres at integers in both)."""
+    return (uv + 0.5) / stride - 0.5
+
+
+def from_heatmap_coords(xy: np.ndarray, stride: int) -> np.ndarray:
+    return (xy + 0.5) * stride - 0.5
+
+
+def make_heatmaps(kps: np.ndarray, size: tuple[int, int], stride: int, sigma: float):
+    """One Gaussian blob per visible keypoint. Returns heatmaps (K, h, w) and weights (K,)."""
+    W, H = size
+    h, w = H // stride, W // stride
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    hm = np.zeros((len(kps), h, w), np.float32)
+    c = to_heatmap_coords(kps[:, :2], stride)
+    for k, ((x, y), vis) in enumerate(zip(c, kps[:, 2], strict=True)):
+        if vis > 0:
+            hm[k] = np.exp(-((xs - x) ** 2 + (ys - y) ** 2) / (2 * sigma**2))
+    return hm, (kps[:, 2] > 0).astype(np.float32)
+
+
+def decode_heatmaps(hm: np.ndarray, stride: int) -> np.ndarray:
+    """Peak of each heatmap, refined to sub-pixel.
+
+    The blobs are Gaussians, and the log of a Gaussian is a parabola: fitting a parabola
+    through the peak and its two neighbours (in x and in y) gives the exact centre.
+    Returns (K, 3): u, v (image pixels) and confidence (peak height)."""
+    K, h, w = hm.shape
+    out = np.zeros((K, 3), np.float32)
+    lg = np.log(np.clip(hm, 1e-6, None))
+    for k in range(K):
+        y, x = np.unravel_index(int(np.argmax(hm[k])), (h, w))
+        fx, fy = float(x), float(y)
+        if 0 < x < w - 1:
+            a, c, b = lg[k, y, x - 1], lg[k, y, x], lg[k, y, x + 1]
+            den = a - 2 * c + b
+            if den < 0:
+                fx += float(np.clip(0.5 * (a - b) / den, -0.5, 0.5))
+        if 0 < y < h - 1:
+            a, c, b = lg[k, y - 1, x], lg[k, y, x], lg[k, y + 1, x]
+            den = a - 2 * c + b
+            if den < 0:
+                fy += float(np.clip(0.5 * (a - b) / den, -0.5, 0.5))
+        out[k, :2] = from_heatmap_coords(np.array([fx, fy], np.float32), stride)
+        out[k, 2] = hm[k].max()
+    return out

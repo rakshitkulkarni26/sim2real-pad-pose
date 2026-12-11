@@ -42,6 +42,18 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--out", type=Path, default=Path("outputs/realset"))
     r.add_argument("--render-config", type=Path, default=Path("configs/render.yaml"))
     r.add_argument("--synth", type=Path, default=Path("outputs/synth/dataset"), help="to compare coverage")
+    t = sub.add_parser("train", help="train the keypoint model on the synthetic dataset")
+    t.add_argument("--train-config", type=Path, default=Path("configs/train.yaml"))
+    t.add_argument("--run", type=Path, default=None, help="output folder (default runs/<date-time>)")
+    t.add_argument("--epochs", type=int, default=None, help="override the number of epochs")
+    t.add_argument("--no-augment", action="store_true", help="switch augmentation off (research question 2)")
+    t.add_argument("--limit", type=int, default=None, help="use only this many training images (quick test)")
+    e = sub.add_parser("evaluate", help="score a trained model on a dataset (synthetic or real)")
+    e.add_argument("--run", type=Path, required=True)
+    e.add_argument("--set", type=Path, nargs="+", required=True, help="dataset folder(s) with labels.jsonl")
+    e.add_argument(
+        "--render-config", type=Path, default=None, help="to split inside / outside training range"
+    )
     args = ap.parse_args(argv)
     cfg = targets.load_config(args.config)
     {
@@ -51,6 +63,8 @@ def main(argv: list[str] | None = None) -> None:
         "gtpose": _gtpose,
         "synth": _synth,
         "realset": _realset,
+        "train": _train,
+        "evaluate": _evaluate,
     }[args.cmd](cfg, args)
 
 
@@ -250,3 +264,35 @@ def _realset(cfg, args) -> None:
         f"\n  Wrote {args.out}: labels.jsonl, images/, originals_check/, "
         "preview/contact_sheet.png, preview/coverage.png"
     )
+
+
+def _train(cfg, args) -> None:
+    import time
+
+    from . import kptrain
+
+    tcfg = targets.load_config(args.train_config)
+    if args.epochs:
+        tcfg["train"]["epochs"] = args.epochs
+    if args.no_augment:
+        tcfg["augment"]["enabled"] = False
+    run = args.run or Path("runs") / time.strftime("%Y%m%d-%H%M%S")
+    kptrain.train(tcfg, cfg, run, limit=args.limit)
+    print(f"\nNext: padpose --config <pad config> evaluate --run {run} --set outputs/realset/set1")
+
+
+def _evaluate(cfg, args) -> None:
+    from . import kptrain
+
+    rcfg = targets.load_config(args.render_config) if args.render_config else None
+    for ds in args.set:
+        groups, out = kptrain.evaluate(args.run, ds, cfg, rcfg)
+        print(f"\n  {ds}  ->  {out}")
+        for name, s in groups.items():
+            if s.get("n"):
+                print(
+                    f"    {name:24s} n={s['n']:4d}  kp error {s['kp_err_px_median']} px  "
+                    f"PCK@5 {s['pck5']:.0%}  "
+                    f"rot {s['rot_err_deg_median']} deg  pos {s['trans_err_cm_median']} cm  "
+                    f"success {s['success_rate']:.0%}"
+                )

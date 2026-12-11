@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 3: The Real Exam</title>
+<meta name="claude:search" content="A visual beginner lesson on building a fair real-world test set for a computer-vision model: why the test set is an exam the model never studies for, how AprilTags give the answer key, removing lens distortion so real photos match the renders, painting out the tags so the model cannot cheat, and checking whether the exam lies inside what the model trained on. Like a lab manual chapter with a to-do list.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: patient teacher, plain words, one idea per block
+   IDEA: same lab manual as Lessons 1-2; this chapter is the exam paper and its answer key
+   PICTURE: a study pile (renders) and a sealed exam envelope (real photos) with an answer key
+   COLOUR and TYPE: white, emerald block, pale pink block, black; Schibsted Grotesk
+   LAYOUT: full-width bands, picture first, short text beside or below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#0b0f0d,#e8f3ee);--soft:light-dark(#4a5651,#a8bdb3);--em:#00a86b;--pink:light-dark(#ffd6e0,#3a1d26);--line:light-dark(#d9e2de,#1d3a2d);--card:light-dark(#f4f8f6,#0a2319);--red:#e0453a;--blu:#2f6fe0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;text-wrap:balance;margin:0 0 .5em}h1{font-size:clamp(34px,5vw,52px);font-weight:800}h2{font-size:clamp(28px,3.6vw,38px);font-weight:800}h3{font-size:20px;font-weight:600}
+p{max-width:68ch;margin:0 0 1em}.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.small{font-size:14px;color:var(--soft)}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}pre,.scroll{overflow-x:auto}
+img{max-width:100%;height:auto;display:block;border-radius:6px}svg text{font-family:"Schibsted Grotesk",system-ui,sans-serif}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}@media(max-width:820px){.two{grid-template-columns:1fr}}
+.pink{background:var(--pink)}.cardband{background:var(--card)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--em);color:#04140d}.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:32px;align-items:center}
+.hero p{font-size:19px}.tag{display:inline-block;background:#04140d;color:#fff;padding:4px 10px;border-radius:4px;font-size:14px;font-weight:600;margin-bottom:14px}
+.hero svg{width:100%;height:auto;display:block}@media(max-width:820px){.hero .wrap{grid-template-columns:1fr}}
+</style>
+<header class="band hero">
+  <div class="wrap">
+    <div>
+      <span class="tag">Lesson 3 of 8 · Week 3</span>
+      <h1>The exam: real photos the model never studies</h1>
+      <p>The model will learn only from the 3,746 rendered pictures. To know whether it really works, we need an <b>exam</b>: real phone photos it has never seen, with an answer key it cannot peek at.</p>
+      <p>This week you take the exam photos. The code turns them into a fair test: same camera as the renders, tags painted out, answer key checked.</p>
+    </div>
+    <svg viewBox="0 0 640 360" role="img" aria-label="Study pile of renders goes into the model; a sealed envelope of real photos is the exam; the tags give the answer key">
+      <rect width="640" height="360" rx="10" fill="#04140d"/>
+      <g>
+        <rect x="40" y="96" width="130" height="96" rx="6" fill="#6d7d74" transform="rotate(-6 105 144)"/>
+        <rect x="46" y="104" width="130" height="96" rx="6" fill="#8fa39a" transform="rotate(3 111 152)"/>
+        <rect x="52" y="112" width="130" height="96" rx="6" fill="#b9c9c0"/>
+        <rect x="92" y="138" width="50" height="40" fill="#fff"/><rect x="104" y="146" width="26" height="24" fill="#111"/>
+        <text x="117" y="240" fill="#fff" font-size="16" text-anchor="middle" font-weight="600">study pile</text>
+        <text x="117" y="260" fill="#8fe3bd" font-size="13" text-anchor="middle">3,746 renders + answers</text>
+      </g>
+      <path d="M196 160 h58" stroke="#00a86b" stroke-width="6"/><path d="M252 148 l16 12 l-16 12z" fill="#00a86b"/>
+      <rect x="276" y="112" width="96" height="96" rx="14" fill="#00a86b"/>
+      <text x="324" y="167" fill="#04140d" font-size="20" font-weight="800" text-anchor="middle">model</text>
+      <path d="M382 160 h40" stroke="#ffd6e0" stroke-width="6" stroke-dasharray="8 8"/>
+      <g>
+        <rect x="438" y="92" width="160" height="120" rx="6" fill="#ffd6e0"/>
+        <path d="M438 92 l80 62 l80 -62" fill="none" stroke="#e0453a" stroke-width="3"/>
+        <circle cx="518" cy="154" r="12" fill="#e0453a"/>
+        <text x="518" y="240" fill="#fff" font-size="16" text-anchor="middle" font-weight="600">sealed exam</text>
+        <text x="518" y="260" fill="#ffd6e0" font-size="13" text-anchor="middle">real phone photos</text>
+      </g>
+      <g>
+        <rect x="470" y="282" width="96" height="44" rx="6" fill="#fff"/>
+        <g fill="#111"><rect x="480" y="292" width="10" height="10"/><rect x="546" y="292" width="10" height="10"/><rect x="480" y="308" width="10" height="10"/><rect x="546" y="308" width="10" height="10"/></g>
+        <text x="518" y="309" fill="#04140d" font-size="12" text-anchor="middle" font-weight="600">key</text>
+        <text x="420" y="310" fill="#fff" font-size="13" text-anchor="end">answer key from the tags</text>
+      </g>
+    </svg>
+  </div>
+</header>
+
+<style>.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:8px}.rules>div{background:var(--bg);border-radius:8px;padding:18px}.rules h3{font-size:18px}.rules p{font-size:15px;margin:0}@media(max-width:820px){.rules{grid-template-columns:1fr}}</style>
+<section class="band pink">
+  <div class="wrap">
+    <h2>Three rules of a fair exam</h2>
+    <div class="rules">
+      <div><h3>1. Never study from it</h3><p>No exam photo, and nothing that looks just like one, goes into training. That is why we never use photos of <b>your wooden floor</b> as a Blender floor: the model would pass the exam because it already knew the floor, not because it learned the pad. This mistake is called <b>data leakage</b>.</p></div>
+      <div><h3>2. Never tune on it</h3><p>If you change settings, look at the exam score, and change again, you are slowly fitting the exam. For tuning we use <b>synthetic validation</b> images. The real exam is opened rarely, and we write down every time we do.</p></div>
+      <div><h3>3. Cover the real world</h3><p>An exam with only one floor in one light only tests that floor in that light. Different places, light, distances and angles, plus some photos with things in the way. Then the score means something.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap two">
+    <div>
+      <h2>The answer key comes from the tags</h2>
+      <p>From Lesson 1: we know exactly where the 16 tag corners are on the paper. The phone photo shows where they landed. <b>PnP</b> finds the one pose that fits. So every real photo gets an exact answer: pad position, rotation and the 9 keypoints. Nobody clicks anything.</p>
+      <p>But an answer key can be wrong too: a blurred tag, glare, a bent sheet. So we check how well the tag corners fit the pose (<b>reprojection error</b>). Above <b>1.5 px</b>, the photo is dropped and listed in <code>dropped.jsonl</code> with the reason. Your 8 photos fit with 0.46 to 0.76 px.</p>
+    </div>
+    <div style="background:var(--card);border-radius:8px;padding:20px">
+      <h3>A photo is dropped if…</h3>
+      <ul style="margin:0;padding-left:1.2em">
+        <li>fewer than 2 tags are found <span class="small">(no answer key)</span></li>
+        <li>the tag fit is worse than 1.5 px <span class="small">(answer key not trustworthy)</span></li>
+        <li>a tag is still detectable after painting it out <span class="small">(the model could cheat)</span></li>
+      </ul>
+      <p class="small" style="margin-top:12px">Dropping is never silent: every dropped photo is listed with its reason, so you can retake it.</p>
+    </div>
+  </div>
+</section>
+
+<style>.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.flow svg{width:100%;height:auto;background:var(--bg);border-radius:8px;border:1px solid var(--line)}.flow h3{font-size:17px;margin-top:10px}.flow p{font-size:15px}@media(max-width:820px){.flow{grid-template-columns:1fr}}</style>
+<section class="band cardband">
+  <div class="wrap">
+    <h2>Step 1: make the photo look like it came from the render camera</h2>
+    <p>Renders come from a perfect pinhole camera: straight lines stay straight, 640 × 480 pixels. Your phone lens bends lines a little (the distortion we measured in Lesson 1). If the model only saw perfect renders, the bend is one more thing it never practised. So we remove it.</p>
+    <div class="flow">
+      <div>
+        <svg viewBox="0 0 240 180" aria-label="Grid bent outward by the lens"><g fill="none" stroke="var(--blu)" stroke-width="1.6">
+          <path d="M20 20 Q120 4 220 20"/><path d="M14 60 Q120 50 226 60"/><path d="M12 90 L228 90"/><path d="M14 120 Q120 130 226 120"/><path d="M20 160 Q120 176 220 160"/>
+          <path d="M20 20 Q4 90 20 160"/><path d="M70 14 Q62 90 70 166"/><path d="M120 12 L120 168"/><path d="M170 14 Q178 90 170 166"/><path d="M220 20 Q236 90 220 160"/></g></svg>
+        <h3>Phone photo</h3><p>Lines near the edges are slightly curved.</p>
+      </div>
+      <div>
+        <svg viewBox="0 0 240 180" aria-label="Straight grid with black corners after undistortion"><rect width="240" height="180" fill="var(--bg)"/>
+          <g fill="none" stroke="var(--blu)" stroke-width="1.6"><path d="M28 26 H212 M28 60 H212 M28 90 H212 M28 120 H212 M28 154 H212 M28 26 V154 M74 26 V154 M120 26 V154 M166 26 V154 M212 26 V154"/></g>
+          <g fill="#111"><path d="M0 0 h40 Q14 10 0 34z"/><path d="M240 0 h-40 Q226 10 240 34z"/><path d="M0 180 h40 Q14 170 0 146z"/><path d="M240 180 h-40 Q226 170 240 146z"/></g></svg>
+        <h3>Undistorted</h3><p>Lines are straight, but the corners go black: there was no picture there.</p>
+      </div>
+      <div>
+        <svg viewBox="0 0 240 180" aria-label="Cropped straight grid, no black corners"><g fill="none" stroke="var(--blu)" stroke-width="1.6"><path d="M0 18 H240 M0 56 H240 M0 90 H240 M0 124 H240 M0 162 H240 M10 0 V180 M65 0 V180 M120 0 V180 M175 0 V180 M230 0 V180"/></g></svg>
+        <h3>Zoom in a few %, shrink to 640 × 480</h3><p>No black corners, same size as the renders. The camera numbers K change a little; each photo stores its own K.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap two">
+    <div>
+      <img src="tags_painted_out.jpg" alt="Two of your photos: left with the four tags, right with the tags painted out so only the wood floor shows there">
+      <p class="small">Two of your own photos. Left: undistorted. Right: tags painted out. The pad itself is untouched.</p>
+    </div>
+    <div>
+      <h2>Step 2: paint out the tags</h2>
+      <p>The tags are <b>our</b> measuring tool, not the model's. Renders never contain tags. If an exam photo still showed them, the model might react to the black-and-white squares instead of the pad.</p>
+      <p>We know exactly where each tag is (from the pose), so we mark each tag plus a 30 % margin, and let OpenCV <b>inpaint</b> it: it fills the hole from the surrounding pixels, like a smart "content-aware fill". On white paper this gives white paper.</p>
+      <p><b>The check:</b> after painting, we run the tag detector again. It must find <b>nothing</b>. If it still finds a tag, the photo is dropped.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band pink">
+  <div class="wrap two">
+    <div>
+      <h2>Step 3: is the exam inside what the model studied?</h2>
+      <p>The renders used distances 0.25–1.1 m and tilts 0–55°. The red lines are your 8 photos. Two of them (<code>IMG_5112</code>, <code>IMG_5113</code>) were taken at <b>56° and 62°</b>: steeper than anything in training.</p>
+      <p>This is the highD lesson from Project 1 again: a model can fail simply because the test is outside its training range. We do <b>not</b> hide those photos. We keep them and report them <b>separately</b>: "inside training range" and "outside training range". If the outside ones fail, that is an honest finding, and the fix is clear: widen the tilt range in the renders.</p>
+    </div>
+    <div>
+      <img src="coverage.png" alt="Histograms: synthetic distances spread evenly 0.25 to 1.1 m and tilts 0 to 55 degrees; real photos marked in red, two at 56 and 62 degrees">
+      <p class="small">Blue: 3,784 synthetic images (from the first export). Red: your 8 real photos. Made by <code>padpose realset</code> as <code>preview/coverage.png</code>.</p>
+    </div>
+  </div>
+</section>
+
+<style>table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600}td.n{text-align:right;white-space:nowrap}@media(max-width:600px){table{font-size:14px}}</style>
+<section class="band">
+  <div class="wrap">
+    <h2>What a good exam looks like</h2>
+    <p>About <b>80 photos</b> is enough to see real differences between models later. Aim for roughly this mix; it does not have to be exact.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Group</th><th>Examples</th><th class="n">Photos</th></tr></thead>
+      <tbody>
+        <tr><td>Places</td><td>wooden floor, carpet or rug, tiles, a table, outdoors on concrete or grass</td><td class="n">~15 each</td></tr>
+        <tr><td>Distance</td><td>close (25–40 cm), middle (40–70 cm), far (70 cm – 1 m)</td><td class="n">mixed</td></tr>
+        <tr><td>Tilt</td><td>straight down, slanted, quite slanted (but mostly under 55°)</td><td class="n">mixed</td></tr>
+        <tr><td>Light</td><td>daylight, ceiling lamp, evening, a shadow across the pad</td><td class="n">mixed</td></tr>
+        <tr><td>Partly covered</td><td>a cup, shoe, pen or your hand over part of the H or the square, <b>never over a tag</b></td><td class="n">~10</td></tr>
+      </tbody>
+    </table></div>
+    <p class="small" style="margin-top:12px">All with the same phone settings: JPG, 1× lens, landscape, no cropping. All 4 tags in the picture.</p>
+  </div>
+</section>
+
+<section class="band cardband">
+  <div class="wrap">
+    <h2>Which file does what</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>File</th><th>Job</th></tr></thead>
+      <tbody>
+        <tr><td><code>src/padpose/realset.py</code></td><td>Answer key from the tags, trust filter, undistort and resize, paint out tags, labels in the same format as the renders, coverage check.</td></tr>
+        <tr><td><code>padpose realset</code></td><td>Runs it on a folder of photos; prints what was kept and dropped; writes the preview and coverage plot.</td></tr>
+        <tr><td><code>tests/test_week3.py</code></td><td>3 tests on fake photos with a known pose: labels exact, no tag survives, pad untouched; photos without tags dropped with a reason; coverage check.</td></tr>
+        <tr><td><code>outputs/realset/&lt;set&gt;/</code></td><td><code>images/</code> (what the model sees), <code>labels.jsonl</code>, <code>dropped.jsonl</code>, <code>originals_check/</code> (before/after for your eyes), <code>preview/</code>.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<style>.todo{background:var(--em);color:#04140d}.todo ol{padding-left:1.3em;max-width:880px}.todo li{margin-bottom:16px}.todo pre{background:#04140d;color:#e8f3ee;padding:12px 14px;border-radius:8px;font-size:14px;margin:8px 0 0}</style>
+<section class="band todo">
+  <div class="wrap">
+    <h2>Your to-do list</h2>
+    <ol>
+      <li><b>Take about 80 exam photos</b> with the A4 pad, using the mix above.</li>
+      <li><b>Put them in</b> <code>C:\dev\sim2real-pad-pose\data\raw\real\set1</code>.</li>
+      <li><b>Build the exam</b> (in Ubuntu, in the project folder, with the venv active):
+<pre>make test          # expect 19 passed
+padpose --config configs/pad_a4.yaml realset --images data/raw/real/set1 \
+  --out outputs/realset/set1 --render-config configs/render_a4.yaml</pre></li>
+      <li><b>Look</b> at <code>outputs/realset/set1/originals_check/</code> (before and after) and <code>preview/coverage.png</code>.</li>
+      <li><b>Send me</b> the printed summary. Retake any photo listed in <code>dropped.jsonl</code> if you like.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>What you can say in an interview after this week</h2>
+    <p>"I built a real-world test set of phone photos with automatic 6-DoF ground truth from AprilTags, filtered by reprojection error. The images are undistorted to the renderer's pinhole model and the fiducials are inpainted, with a detector check that none survive. I also compare the test distribution with the training distribution, and report results separately for photos outside the training range."</p>
+    <p class="small">Say it once you have built your own set and seen "tags still seen: 0".</p>
+  </div>
+</section>
+
+</body>
+</html>

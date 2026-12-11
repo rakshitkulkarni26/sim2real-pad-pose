@@ -36,11 +36,22 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--setup", type=Path, default=Path("outputs/synth/setup"))
     s.add_argument("--hdf5", type=Path, default=Path("outputs/synth/hdf5"))
     s.add_argument("--dataset", type=Path, default=Path("outputs/synth/dataset"))
+    r = sub.add_parser("realset", help="real test set: ground truth, undistort, paint out tags, labels")
+    r.add_argument("--images", type=Path, default=Path("data/raw/real"))
+    r.add_argument("--camera", type=Path, default=Path("outputs/calib/camera.yaml"))
+    r.add_argument("--out", type=Path, default=Path("outputs/realset"))
+    r.add_argument("--render-config", type=Path, default=Path("configs/render.yaml"))
+    r.add_argument("--synth", type=Path, default=Path("outputs/synth/dataset"), help="to compare coverage")
     args = ap.parse_args(argv)
     cfg = targets.load_config(args.config)
-    {"targets": _targets, "demo": _demo, "calibrate": _calibrate, "gtpose": _gtpose, "synth": _synth}[
-        args.cmd
-    ](cfg, args)
+    {
+        "targets": _targets,
+        "demo": _demo,
+        "calibrate": _calibrate,
+        "gtpose": _gtpose,
+        "synth": _synth,
+        "realset": _realset,
+    }[args.cmd](cfg, args)
 
 
 def _targets(cfg, args) -> None:
@@ -193,3 +204,49 @@ def _synth(cfg, args) -> None:
         fig.tight_layout()
         fig.savefig(out / "statistics.png", dpi=110)
         print(f"  {len(labs)} images. Wrote {out}/contact_sheet.png and {out}/statistics.png")
+
+
+def _realset(cfg, args) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from . import realset, synth
+
+    geo = targets.PadGeometry.from_config(cfg)
+    stats = realset.build(args.images, Camera.load(args.camera), geo, args.out)
+    print(f"  photos                  : {stats['photos']}")
+    print(f"  kept                    : {stats['kept']}")
+    print(f"  dropped, no pose        : {stats['no_pose']}  (fewer than 2 tags found)")
+    print(f"  dropped, bad tag fit    : {stats['bad_ground_truth']}  (answer key not trustworthy)")
+    print(f"  dropped, tags still seen: {stats['tags_still_visible']}  (should be 0)")
+    labs = synth.load_labels(args.out) if stats["kept"] else []
+    if not labs:
+        return
+    cov = realset.coverage(labs, targets.load_config(args.render_config))
+    print("\n  Outside the training range (the model never practised these):")
+    print(
+        f"    distance {cov['distance_range']} m : {len(cov['outside_distance'])}  "
+        f"{cov['outside_distance'][:6]}"
+    )
+    print(f"    tilt {cov['tilt_range']} deg     : {len(cov['outside_tilt'])}  {cov['outside_tilt'][:6]}")
+    prev = args.out / "preview"
+    prev.mkdir(exist_ok=True)
+    cv2.imwrite(str(prev / "contact_sheet.png"), synth.contact_sheet(args.out, n=16))
+    fig, ax = plt.subplots(1, 2, figsize=(10, 3.4))
+    syn = synth.load_labels(args.synth) if (args.synth / "labels.jsonl").exists() else []
+    for a, key, unit in ((ax[0], "distance_m", "camera distance (m)"), (ax[1], "tilt_deg", "tilt (deg)")):
+        if syn:
+            a.hist([x[key] for x in syn], 30, density=True, color="#9db7d6", label=f"synthetic ({len(syn)})")
+        a.hist([x[key] for x in labs], 15, density=True, histtype="step", lw=2, color="#d0452f",
+               label=f"real ({len(labs)})")  # fmt: skip
+        a.set_xlabel(unit)
+        a.set_yticks([])
+        a.legend(frameon=False)
+    fig.tight_layout()
+    fig.savefig(prev / "coverage.png", dpi=110)
+    print(
+        f"\n  Wrote {args.out}: labels.jsonl, images/, originals_check/, "
+        "preview/contact_sheet.png, preview/coverage.png"
+    )

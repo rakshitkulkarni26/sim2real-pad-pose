@@ -1,4 +1,4 @@
-"""Week 4 tests: heatmaps, augmentation, keypoints -> pose, and a tiny training run (CPU)."""
+"""Phase 4 tests: heatmaps, augmentation, keypoints -> pose, and a tiny training run (CPU)."""
 
 import json
 

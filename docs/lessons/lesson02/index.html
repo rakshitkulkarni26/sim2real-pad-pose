@@ -36,10 +36,10 @@ img{max-width:100%;height:auto;display:block;border-radius:6px}svg text{font-fam
 <header class="band hero">
   <div class="wrap">
     <div>
-      <span class="tag">Lesson 2 of 8 · Week 2</span>
+      <span class="tag">Lesson 2 of 8 · Phase 2</span>
       <h1>A factory that makes photos with the answers already written on them</h1>
       <p>A model learns from examples: a photo plus the right answer. Labelling real photos by hand is slow and never exact. So we <b>build the photos ourselves</b> in a 3D program. Because we placed every object, we know every answer to the millimetre, for free.</p>
-      <p>This week you install BlenderProc, render your first 20 pictures, and check that the answers are right.</p>
+      <p>In this phase you install BlenderProc, render your first 20 pictures, and check that the answers are right.</p>
     </div>
     <svg viewBox="0 0 640 380" role="img" aria-label="Factory: random numbers go into Blender, which outputs a photo, a depth map, a mask and the pose">
       <rect x="0" y="0" width="640" height="380" rx="10" fill="#04140d"/>
@@ -211,7 +211,7 @@ img{max-width:100%;height:auto;display:block;border-radius:6px}svg text{font-fam
         <tr><td data-l="File"><code>src/padpose/scene_sampling.py</code></td><td data-l="Runs in">both</td><td data-l="Job">Rolls the dice: turns the ranges into one concrete scene (plain numbers). Scene number <i>i</i> always gives the same scene, so a crashed run can resume.</td></tr>
         <tr><td data-l="File"><code>scripts/render_pads.py</code></td><td data-l="Runs in">Blender</td><td data-l="Job">Builds the scene from those numbers and renders photo, depth and mask into <code>.hdf5</code> files (one per picture).</td></tr>
         <tr><td data-l="File"><code>src/padpose/synth.py</code></td><td data-l="Runs in">your Python</td><td data-l="Job"><code>prepare</code>: texture + camera K. <code>export</code>: answers file + self-check. <code>preview</code>: contact sheet and statistics.</td></tr>
-        <tr><td data-l="File"><code>tests/test_week2.py</code></td><td data-l="Runs in">your Python</td><td data-l="Job">7 tests: camera dome geometry, the flip, reproducible scenes, exact keypoints, the self-check catches errors.</td></tr>
+        <tr><td data-l="File"><code>tests/test_phase2.py</code></td><td data-l="Runs in">your Python</td><td data-l="Job">7 tests: camera dome geometry, the flip, reproducible scenes, exact keypoints, the self-check catches errors.</td></tr>
       </tbody>
     </table>
     <p class="small" style="margin-top:12px">Why split it? Blender's Python is awkward to test. Everything that decides <i>where</i> things are lives in normal Python with tests; Blender only draws.</p>
@@ -236,14 +236,14 @@ make test                      # expect 15 passed</pre></li>
 <pre>make export       # "failed self-check: 0" is the number that matters
 make preview      # outputs/synth/dataset/preview/contact_sheet.png</pre></li>
       <li><b>Send me</b> the terminal output of steps 3–4 and <code>contact_sheet.png</code>. Then we tune the ranges and start the overnight run (~10,000 pictures).</li>
-      <li><b>Still open from Week 1:</b> print the two PDFs and take the calibration and pad photos. Once <code>outputs/calib/camera.yaml</code> exists, <code>prepare</code> uses your phone's real lens numbers automatically.</li>
+      <li><b>Still open from Phase 1:</b> print the two PDFs and take the calibration and pad photos. Once <code>outputs/calib/camera.yaml</code> exists, <code>prepare</code> uses your phone's real lens numbers automatically.</li>
     </ol>
   </div>
 </section>
 
 <section class="band">
   <div class="wrap">
-    <h2>What you can say in an interview after this week</h2>
+    <h2>What you can say in an interview after this phase</h2>
     <p>"I built a BlenderProc pipeline that generates randomized scenes with exact 6-DoF pose, keypoint, depth and segmentation labels. Scene sampling is separated from rendering so the geometry is unit-tested, and every exported image passes a mask-versus-projection IoU check, which catches camera-convention errors between OpenCV and Blender."</p>
     <p class="small">Say it only once you have run it yourself and seen "failed self-check: 0".</p>
   </div>

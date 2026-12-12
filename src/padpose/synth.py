@@ -1,6 +1,6 @@
 """Synthetic data, the parts that run in our normal Python.
 
-Pipeline (Week 2):
+Pipeline (Phase 2):
 
     padpose synth prepare   -> texture PNG + setup.json      (here)
     blenderproc run scripts/render_pads.py ...  -> .hdf5      (Blender)

@@ -36,7 +36,7 @@ img{max-width:100%;height:auto;display:block;border-radius:6px}svg text{font-fam
 <header class="band hero">
   <div class="wrap">
     <div>
-      <span class="tag">Lesson 4 of 8 · Week 4</span>
+      <span class="tag">Lesson 4 of 8 · Phase 4</span>
       <h1>Training: the network learns to point at 9 spots</h1>
       <p>The model gets a picture and must put a finger on 9 points of the pad: 4 corners of the black square, 4 corners of the H and the arrow tip. Once it can do that, the same maths as the tags (Lesson 1) gives the exact pose.</p>
       <p>Training means: show it thousands of renders with the right answers, measure how wrong it is, nudge it a little, repeat.</p>
@@ -174,7 +174,7 @@ img{max-width:100%;height:auto;display:block;border-radius:6px}svg text{font-fam
         <tr><td><code>src/padpose/kpdata.py</code></td><td>image cache (reads each PNG once), split by scene, augmentation, target heatmaps, peak reading</td></tr>
         <tr><td><code>src/padpose/kpmodel.py</code></td><td>the network (ResNet-18 + decoder), keypoints → pose with outlier removal, pose errors</td></tr>
         <tr><td><code>src/padpose/kptrain.py</code></td><td>training loop, practice test after each epoch, curves, evaluation with overlays</td></tr>
-        <tr><td><code>tests/test_week4.py</code></td><td>9 tests: heatmap round trip, augmentation moves points correctly, split keeps scenes together, PnP exact and robust to a wrong point, a tiny 3-epoch training run</td></tr>
+        <tr><td><code>tests/test_phase4.py</code></td><td>9 tests: heatmap round trip, augmentation moves points correctly, split keeps scenes together, PnP exact and robust to a wrong point, a tiny 3-epoch training run</td></tr>
       </tbody>
     </table></div>
   </div>
@@ -200,7 +200,7 @@ python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_
 
 <section class="band">
   <div class="wrap">
-    <h2>What you can say in an interview after this week</h2>
+    <h2>What you can say in an interview after this phase</h2>
     <p>"I trained a heatmap-based keypoint network (ResNet-18 encoder with a feature-pyramid decoder) on about 3,700 synthetic images in PyTorch, with geometric and photometric augmentation and mixed precision on a 4 GB GPU. Validation is split by scene to avoid leakage between views. Poses come from PnP on the confident keypoints, with iterative outlier rejection."</p>
     <p class="small">Say it once you have trained it yourself and looked at the curves.</p>
   </div>

@@ -1,4 +1,4 @@
-# Week 5: occlusion-aware training. Same as train.yaml plus two changes (marked NEW).
+# Phase 5: occlusion-aware training. Same as train.yaml plus two changes (marked NEW).
 
 synth: outputs/synth/dataset        # training data (renders); split by scene into train / validation
 input: {width: 320, height: 240}    # the network sees the 640x480 images at half size (fits a 4 GB GPU)

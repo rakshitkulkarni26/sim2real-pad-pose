@@ -1,4 +1,4 @@
-"""Week 3 tests: the real test set builder, checked on fake photos with a known pose."""
+"""Phase 3 tests: the real test set builder, checked on fake photos with a known pose."""
 
 import json
 

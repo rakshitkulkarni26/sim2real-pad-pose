@@ -35,7 +35,7 @@ svg text{font-family:"Schibsted Grotesk",system-ui,sans-serif}
 <header class="band hero">
   <div class="wrap">
     <div>
-      <span class="tag">Lesson 1 of 8 · Week 1</span>
+      <span class="tag">Lesson 1 of 8 · Phase 1</span>
       <h1>How a camera turns the world into pixels, and how we turn pixels back into a pose</h1>
       <p>Before any AI, you need to understand the camera. Everything in this project rests on one idea: <b>if you know a camera's "lens numbers" and where some points are in the real world, you can work out exactly where the camera is.</b></p>
       <p>By the end of this lesson you will have printed the pad, measured your phone's lens, and produced your first exact pose labels.</p>
@@ -78,16 +78,16 @@ svg text{font-family:"Schibsted Grotesk",system-ui,sans-serif}
 </style>
 <section class="band" id="map"><div class="wrap">
   <h2>The whole project in one row</h2>
-  <p>We will teach a computer to find the landing pad and its exact pose using only rendered (fake) pictures, then test it on your real photos. This week builds the <b>measuring tools</b>: without them we cannot tell whether the AI is right.</p>
+  <p>We will teach a computer to find the landing pad and its exact pose using only rendered (fake) pictures, then test it on your real photos. This phase builds the <b>measuring tools</b>: without them we cannot tell whether the AI is right.</p>
   <div class="flow">
-    <div class="step now"><b>Week 1 · today</b>Print pad, calibrate camera, exact pose from tags</div>
-    <div class="step"><b>Week 2</b>BlenderProc renders 1000s of fake photos with labels</div>
-    <div class="step"><b>Week 3</b>Take 300–500 real photos (test set)</div>
-    <div class="step"><b>Week 4</b>Train detector (CNN and transformer)</div>
-    <div class="step"><b>Week 5</b>Train keypoint model → pose</div>
-    <div class="step"><b>Week 6</b>Experiments: what closes the fake-to-real gap?</div>
-    <div class="step"><b>Week 7</b>Fast model (ONNX), live camera, ROS 2</div>
-    <div class="step"><b>Week 8</b>Report and results</div>
+    <div class="step now"><b>Phase 1 · today</b>Print pad, calibrate camera, exact pose from tags</div>
+    <div class="step"><b>Phase 2</b>BlenderProc renders 1000s of fake photos with labels</div>
+    <div class="step"><b>Phase 3</b>Take 300–500 real photos (test set)</div>
+    <div class="step"><b>Phase 4</b>Train detector (CNN and transformer)</div>
+    <div class="step"><b>Phase 5</b>Train keypoint model → pose</div>
+    <div class="step"><b>Phase 6</b>Experiments: what closes the fake-to-real gap?</div>
+    <div class="step"><b>Phase 7</b>Fast model (ONNX), live camera, ROS 2</div>
+    <div class="step"><b>Phase 8</b>Report and results</div>
   </div>
 </div></section>
 
@@ -243,7 +243,7 @@ table.res{border-collapse:collapse;width:100%;margin:16px 0;font-variant-numeric
 </style>
 <section class="band" id="demo"><div class="wrap">
   <h2>8 · See it work: fake photos with a known answer</h2>
-  <p>Before you print anything, <code>padpose demo</code> makes four fake photos of the pad sheet from camera positions we choose, then runs the real ground-truth code on them. Because we placed the camera ourselves, we know the right answer and can check the code. <b>This is the simplest possible synthetic data</b>; BlenderProc in Week 2 does the same with light, shadows and textures.</p>
+  <p>Before you print anything, <code>padpose demo</code> makes four fake photos of the pad sheet from camera positions we choose, then runs the real ground-truth code on them. Because we placed the camera ourselves, we know the right answer and can check the code. <b>This is the simplest possible synthetic data</b>; BlenderProc in Phase 2 does the same with light, shadows and textures.</p>
   <div class="gallery">
     <figure><img src="demo_straight_down_0.6m.jpg" alt="Pad seen straight from above, all four tags found, pose drawn"><figcaption><b>Straight down, 0.6 m.</b> All 4 tags found (green). Blue = pad outline, red dots = keypoints, axes red/green/blue = x/y/z. Error 1.5 mm.</figcaption></figure>
     <figure><img src="demo_tilted_30deg_0.8m.jpg" alt="Pad seen from a 30 degree angle"><figcaption><b>Tilted 30°, 0.8 m away.</b> The paper looks like a trapezoid: that is perspective. Error 5 mm.</figcaption></figure>
@@ -256,7 +256,7 @@ table.res{border-collapse:collapse;width:100%;margin:16px 0;font-variant-numeric
     <tr><td>Side 47°</td><td class="n">0.996 m</td><td class="n">0.996 m</td><td class="n">2.1 mm</td><td>0, 1, 2</td></tr>
     <tr><td>Far and low</td><td class="n">1.487 m</td><td class="n">–</td><td class="n">no pose</td><td>1 only</td></tr>
   </tbody></table></div>
-  <p class="small">The 8 automatic tests in <code>tests/test_week1.py</code> check the same things every time the code changes: tags drawn where the geometry says, keypoints on the black shapes, pose within 1 cm, and calibration recovering a known focal length within 2 %.</p>
+  <p class="small">The 8 automatic tests in <code>tests/test_phase1.py</code> check the same things every time the code changes: tags drawn where the geometry says, keypoints on the black shapes, pose within 1 cm, and calibration recovering a known focal length within 2 %.</p>
 </div></section>
 
 <style>
@@ -269,7 +269,7 @@ table.res{border-collapse:collapse;width:100%;margin:16px 0;font-variant-numeric
 .todo ul{margin:6px 0 0;padding-left:20px}
 </style>
 <section class="band" id="todo" style="background:var(--pink)"><div class="wrap">
-  <h2>Your to-do for Week 1</h2>
+  <h2>Your to-do for Phase 1</h2>
   <p>The code is already in <code>C:\dev\sim2real-pad-pose</code>. Do these in order; each step says what you should see.</p>
   <ol class="todo">
     <li><div><h3>Install Ubuntu inside Windows (WSL2), one time</h3>
@@ -306,7 +306,7 @@ make demo</pre><button type="button">Copy</button></div>
       <li>Copy them to <code>data\raw\real\</code>, then run:</li></ul>
       <div class="cmd"><pre>make gtpose</pre><button type="button">Copy</button></div>
       <p>Open <code>outputs/gtpose/overlays/</code>: the blue outline should sit exactly on the black square, the red dots on the corners. Measure your phone's height with a tape and compare with the "height" printed on the image.</p></div></li>
-    <li><div><h3>Send me</h3><p>The terminal output of <code>make calibrate</code> and <code>make gtpose</code>, plus a screenshot of one overlay and of <code>coverage.png</code>. Then we start Week 2: BlenderProc.</p></div></li>
+    <li><div><h3>Send me</h3><p>The terminal output of <code>make calibrate</code> and <code>make gtpose</code>, plus a screenshot of one overlay and of <code>coverage.png</code>. Then we start Phase 2: BlenderProc.</p></div></li>
   </ol>
 </div></section>
 
@@ -339,7 +339,7 @@ make demo</pre><button type="button">Copy</button></div>
     <div><b>PnP</b>Perspective-n-Point: pose from known 3D–2D point pairs.</div>
     <div><b>Keypoint</b>A named point on an object (here 9 on the pad); our model will predict them.</div>
     <div><b>Ground truth</b>The correct answer we compare the model against.</div>
-    <div><b>Synthetic data</b>Rendered images with perfect labels; next week with BlenderProc.</div>
+    <div><b>Synthetic data</b>Rendered images with perfect labels; in the next phase with BlenderProc.</div>
     <div><b>WSL2</b>Real Ubuntu Linux running inside Windows.</div>
   </div>
   <p class="small" style="margin-top:20px">Lesson 1 of the project "From Rendered to Real". Code: <code>C:\dev\sim2real-pad-pose</code>.</p>

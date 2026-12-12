@@ -1,4 +1,4 @@
-"""Week 5 tests: fake occluders, "hidden = empty heatmap" targets, and why a pose failed."""
+"""Phase 5 tests: fake occluders, "hidden = empty heatmap" targets, and why a pose failed."""
 
 import cv2
 import numpy as np

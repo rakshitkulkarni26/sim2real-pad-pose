@@ -1,4 +1,4 @@
-# Week 4: keypoint model training. Paths are relative to the project folder.
+# Phase 4: keypoint model training. Paths are relative to the project folder.
 
 synth: outputs/synth/dataset        # training data (renders); split by scene into train / validation
 input: {width: 320, height: 240}    # the network sees the 640x480 images at half size (fits a 4 GB GPU)

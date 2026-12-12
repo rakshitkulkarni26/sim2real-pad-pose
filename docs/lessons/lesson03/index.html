@@ -36,10 +36,10 @@ img{max-width:100%;height:auto;display:block;border-radius:6px}svg text{font-fam
 <header class="band hero">
   <div class="wrap">
     <div>
-      <span class="tag">Lesson 3 of 8 · Week 3</span>
+      <span class="tag">Lesson 3 of 8 · Phase 3</span>
       <h1>The exam: real photos the model never studies</h1>
       <p>The model will learn only from the 3,746 rendered pictures. To know whether it really works, we need an <b>exam</b>: real phone photos it has never seen, with an answer key it cannot peek at.</p>
-      <p>This week you take the exam photos. The code turns them into a fair test: same camera as the renders, tags painted out, answer key checked.</p>
+      <p>In this phase you take the exam photos. The code turns them into a fair test: same camera as the renders, tags painted out, answer key checked.</p>
     </div>
     <svg viewBox="0 0 640 360" role="img" aria-label="Study pile of renders goes into the model; a sealed envelope of real photos is the exam; the tags give the answer key">
       <rect width="640" height="360" rx="10" fill="#04140d"/>
@@ -185,7 +185,7 @@ img{max-width:100%;height:auto;display:block;border-radius:6px}svg text{font-fam
       <tbody>
         <tr><td><code>src/padpose/realset.py</code></td><td>Answer key from the tags, trust filter, undistort and resize, paint out tags, labels in the same format as the renders, coverage check.</td></tr>
         <tr><td><code>padpose realset</code></td><td>Runs it on a folder of photos; prints what was kept and dropped; writes the preview and coverage plot.</td></tr>
-        <tr><td><code>tests/test_week3.py</code></td><td>3 tests on fake photos with a known pose: labels exact, no tag survives, pad untouched; photos without tags dropped with a reason; coverage check.</td></tr>
+        <tr><td><code>tests/test_phase3.py</code></td><td>3 tests on fake photos with a known pose: labels exact, no tag survives, pad untouched; photos without tags dropped with a reason; coverage check.</td></tr>
         <tr><td><code>outputs/realset/&lt;set&gt;/</code></td><td><code>images/</code> (what the model sees), <code>labels.jsonl</code>, <code>dropped.jsonl</code>, <code>originals_check/</code> (before/after for your eyes), <code>preview/</code>.</td></tr>
       </tbody>
     </table></div>
@@ -211,7 +211,7 @@ padpose --config configs/pad_a4.yaml realset --images data/raw/real/set1 \
 
 <section class="band">
   <div class="wrap">
-    <h2>What you can say in an interview after this week</h2>
+    <h2>What you can say in an interview after this phase</h2>
     <p>"I built a real-world test set of phone photos with automatic 6-DoF ground truth from AprilTags, filtered by reprojection error. The images are undistorted to the renderer's pinhole model and the fiducials are inpainted, with a detector check that none survive. I also compare the test distribution with the training distribution, and report results separately for photos outside the training range."</p>
     <p class="small">Say it once you have built your own set and seen "tags still seen: 0".</p>
   </div>

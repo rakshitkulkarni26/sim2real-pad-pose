@@ -1,4 +1,4 @@
-"""The real test set (Week 3): your phone photos turned into an exam for the model.
+"""The real test set (Phase 3): your phone photos turned into an exam for the model.
 
 For every photo:
 

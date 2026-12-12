@@ -24,16 +24,16 @@ A drone that lands on its own has to know exactly where the landing pad is: its 
 Pose success = rotation ≤ 5° and position error ≤ 5 % of the camera distance. Keypoint error on clean photos: 1.1–1.5 px.
 Occlusion-aware training trades about 1° of precision on clean photos for robustness to objects on the pad
 (trend, not yet significant with 26 photos). Details, statistics and failure cases:
-[Week 5 results](docs/results/week5.md) · [Week 4 results (augmentation, RQ2)](docs/results/week4.md).
+[Phase 5 results](docs/results/phase5.md) · [Phase 4 results (augmentation, RQ2)](docs/results/phase4.md).
 
 ## Status
 
-| Week | Content | Status |
+| Phase | Content | Status |
 |---|---|---|
 | 1 | Printable pad + AprilTags, camera calibration (ChArUco), ground-truth pose from tags (OpenCV PnP), synthetic sanity check | ✅ RMS 0.29 px |
 | 2 | BlenderProc scene generator with pose, depth and segmentation labels; label export with a self-check | ✅ 3,746 images |
 | 3 | Real test set: phone photos with AprilTag ground truth, tags inpainted, coverage check | ✅ 62 clean + 26 occluded |
-| 4–5 | Keypoint model (ResNet-18 heatmaps) → PnP pose; later a transformer for comparison | ✅ ResNet-18 + occlusion-aware training, [results](docs/results/week5.md) |
+| 4–5 | Keypoint model (ResNet-18 heatmaps) → PnP pose; later a transformer for comparison | ✅ ResNet-18 + occlusion-aware training, [results](docs/results/phase5.md) |
 | 6 | Experiments RQ1–5 | ⏳ |
 | 7 | ONNX export, speed, ROS 2 node, live camera pipeline | ⏳ |
 | 8 | Report | ⏳ |
@@ -49,7 +49,7 @@ make calibrate   # after putting photos of the A4 board into data/raw/calib
 make gtpose      # after putting photos of the A3 pad into data/raw/real
 ```
 
-Synthetic data (Week 2):
+Synthetic data (Phase 2):
 
 ```bash
 pip install blenderproc && blenderproc quickstart      # once: downloads Blender (~400 MB)
@@ -69,7 +69,7 @@ detected tag corners in the photo (px)  ─┘                                 =
 
 Four AprilTags around the pad give an exact pose for every real photo, with no hand-labelling. The learned model must later find the pose from the pad alone (the tags are cropped out).
 
-Training and the real exam (Weeks 3–4):
+Training and the real exam (Phases 3–4):
 
 ```bash
 padpose --config configs/pad_a4.yaml realset --images data/raw/real/set1 --out outputs/realset/set1 --render-config configs/render_a4.yaml

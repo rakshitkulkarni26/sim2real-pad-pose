@@ -1,6 +1,6 @@
-# Week 4 results: keypoint network, first real exam, augmentation (RQ2)
+# Phase 4 results: keypoint network, first real exam, augmentation (RQ2)
 
-*11 December 2026. One training run per setting (seed 0), 30 epochs. First snapshot – superseded by the 60-epoch runs in [week5.md](week5.md), which change part of the picture.*
+*11 December 2026. One training run per setting (seed 0), 30 epochs. First snapshot – superseded by the 60-epoch runs in [phase5.md](phase5.md), which change part of the picture.*
 
 ## Setup in one line
 

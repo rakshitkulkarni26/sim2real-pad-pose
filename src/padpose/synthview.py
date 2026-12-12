@@ -6,7 +6,7 @@ so we can make "photos" with a perfectly known pose. Used to
 - test that calibration and ground-truth pose really recover the truth, and
 - show you what the camera sees before you print anything (``padpose demo``).
 
-This is the simplest possible "synthetic data". BlenderProc (Week 2) does the same
+This is the simplest possible "synthetic data". BlenderProc (Phase 2) does the same
 with real 3D rendering: light, shadows, textures, depth and segmentation.
 """
 

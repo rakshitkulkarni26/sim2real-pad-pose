@@ -14,14 +14,26 @@ A drone that lands on its own has to know exactly where the landing pad is: its 
 4. **CNN vs transformer:** which model type crosses the synthetic-to-real gap better, and at what speed?
 5. **Real data:** how many real labelled images (0 / 50 / 200 / 500) close most of the remaining gap?
 
+## Results so far (trained on renders only, tested on 88 real phone photos)
+
+| Model (60 epochs) | Clean photos, inside training range (50) | Objects on the pad (26) |
+|---|---|---|
+| Baseline | **94 %** · median rotation error 1.4° | 42 % |
+| Occlusion-aware training | 92 % | **58 %** |
+
+Pose success = rotation ≤ 5° and position error ≤ 5 % of the camera distance. Keypoint error on clean photos: 1.1–1.5 px.
+Occlusion-aware training trades about 1° of precision on clean photos for robustness to objects on the pad
+(trend, not yet significant with 26 photos). Details, statistics and failure cases:
+[Week 5 results](docs/results/week5.md) · [Week 4 results (augmentation, RQ2)](docs/results/week4.md).
+
 ## Status
 
 | Week | Content | Status |
 |---|---|---|
-| 1 | Printable pad + AprilTags, camera calibration (ChArUco), ground-truth pose from tags (OpenCV PnP), synthetic sanity check | ✅ code, ⏳ your photos |
+| 1 | Printable pad + AprilTags, camera calibration (ChArUco), ground-truth pose from tags (OpenCV PnP), synthetic sanity check | ✅ RMS 0.29 px |
 | 2 | BlenderProc scene generator with pose, depth and segmentation labels; label export with a self-check | ✅ 3,746 images |
 | 3 | Real test set: phone photos with AprilTag ground truth, tags inpainted, coverage check | ✅ 62 clean + 26 occluded |
-| 4–5 | Keypoint model (ResNet-18 heatmaps) → PnP pose; later a transformer for comparison | ✅ code, ⏳ first GPU run |
+| 4–5 | Keypoint model (ResNet-18 heatmaps) → PnP pose; later a transformer for comparison | ✅ ResNet-18 + occlusion-aware training, [results](docs/results/week5.md) |
 | 6 | Experiments RQ1–5 | ⏳ |
 | 7 | ONNX export, speed, ROS 2 node, live camera pipeline | ⏳ |
 | 8 | Report | ⏳ |

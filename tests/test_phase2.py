@@ -1,4 +1,4 @@
-"""Week 2 tests: scene sampling and label export, checked without Blender.
+"""Phase 2 tests: scene sampling and label export, checked without Blender.
 
 A tiny stand-in "renderer" (a perspective warp of the flat sheet) writes .hdf5 files
 in BlenderProc's format. If the export recovers the pose we put in, the label maths

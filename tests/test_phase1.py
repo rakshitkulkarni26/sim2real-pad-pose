@@ -1,4 +1,4 @@
-"""Week 1 tests: every geometry fact is checked against an image with a known answer."""
+"""Phase 1 tests: every geometry fact is checked against an image with a known answer."""
 
 import numpy as np
 import pytest

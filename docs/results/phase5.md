@@ -1,4 +1,4 @@
-# Week 5 results: occlusion-aware training, and what longer training does
+# Phase 5 results: occlusion-aware training, and what longer training does
 
 *12 December 2026. Four models, one run each (seed 0). All model choices were made on synthetic validation;
 the real exam was only read, never used to pick settings.*

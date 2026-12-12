@@ -1,0 +1,47 @@
+# Week 5: occlusion-aware training. Same as train.yaml plus two changes (marked NEW).
+
+synth: outputs/synth/dataset        # training data (renders); split by scene into train / validation
+input: {width: 320, height: 240}    # the network sees the 640x480 images at half size (fits a 4 GB GPU)
+heatmap:
+  stride: 4                         # 9 heatmaps of 80x60; each keypoint is a small Gaussian blob
+  sigma: 2.0
+  hidden: zero                      # NEW: hidden keypoints must give an EMPTY heatmap (was: ignored)
+val_fraction: 0.1                   # 10 % of the *scenes* are kept for validation (never trained on)
+min_brightness: 10                  # skip renders darker than this (0-255): 4 of 3,746 are almost black
+
+model:
+  backbone: resnet18                # small CNN; ImageNet-pretrained start
+  pretrained: true
+
+train:
+  epochs: 30
+  batch_size: 16                    # 16 fits a 4 GB GPU comfortably (32 spilled into slow shared memory)
+  lr: 0.001
+  weight_decay: 0.0001
+  workers: 4
+  amp: false                        # 16-bit maths gives NaN on GTX 16xx cards; keep false there
+  seed: 0
+
+augment:                            # research question 2: does this help on real photos?
+  enabled: true
+  scale: [0.8, 1.2]                 # zoom in / out
+  rotate_deg: 20
+  shift: 0.08                       # move by up to 8 % of the image size
+  brightness: 0.35
+  contrast: 0.35
+  saturation: 0.35
+  hue_deg: 8
+  blur_prob: 0.3
+  noise_std: 6                      # camera noise, in grey levels (0-255)
+  jpeg_prob: 0.3
+  occluders:                        # NEW: paint fake objects over the pad; covered keypoints -> hidden
+    prob: 0.6                       # 60 % of the training images get occluders
+    max_count: 3
+    near_keypoint: 0.8              # most are placed on or near a keypoint
+    size: [0.2, 0.6]                # radius as a fraction of the pad's size in the image
+    stick_prob: 0.3                 # thin bars (like glasses, pens) instead of blobs
+
+eval:
+  min_confidence: 0.25              # keypoints with a weaker heatmap peak are not used for the pose
+  success_rot_deg: 5                # a pose counts as correct if within 5 degrees ...
+  success_trans_frac: 0.05          # ... and within 5 % of the camera distance

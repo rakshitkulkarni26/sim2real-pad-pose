@@ -44,7 +44,8 @@ class KeypointDataset(Dataset):
         img, kps = self.images[j], self.kps[j]
         if self.train and self.cfg["augment"]["enabled"]:
             img, kps = augment(img, kps, self.rng, self.cfg["augment"])
-        hm, w = make_heatmaps(kps, self.size, self.cfg["heatmap"]["stride"], self.cfg["heatmap"]["sigma"])
+        h = self.cfg["heatmap"]
+        hm, w = make_heatmaps(kps, self.size, h["stride"], h["sigma"], h.get("hidden", "ignore"))
         return img, hm, w
 
 
@@ -60,7 +61,7 @@ def _collate(batch):
 
 
 def heatmap_loss(pred: torch.Tensor, target: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
-    """Mean squared error per pixel, only for keypoints that are visible."""
+    """Mean squared error per pixel, for the keypoints with weight 1 (see make_heatmaps)."""
     per_kp = ((pred.float() - target) ** 2).mean(dim=(2, 3))  # (B, K)
     return (per_kp * weight).sum() / weight.sum().clamp(min=1) * 1000
 
@@ -95,20 +96,39 @@ def score(
         row = {
             "image": lab["image"],
             "kp_err_px": float(np.mean(d)) if len(d) else math.nan,
+            "kp_err_max_px": float(np.max(d)) if len(d) else math.nan,
             "pck5": float(np.mean(d < 5)) if len(d) else math.nan,
             "distance_m": float(np.linalg.norm(lab["tvec"])),
             "tilt_deg": lab.get("tilt_deg"),
         }
         res = pose_from_keypoints(p, P3, np.array(lab["K"]), ev["min_confidence"])
         if res is None:
-            row.update(rot_err_deg=math.nan, trans_err_m=math.nan, used_kps=0, success=0)
+            row.update(rot_err_deg=math.nan, trans_err_m=math.nan, used_kps=0, success=0, failure="no_pose")
         else:
             rvec, tvec, used = res
             r, t = pose_errors(rvec, tvec, lab["rvec"], lab["tvec"])
             ok = r <= ev["success_rot_deg"] and t <= ev["success_trans_frac"] * row["distance_m"]
             row.update(rot_err_deg=r, trans_err_m=t, used_kps=int(used.sum()), success=int(ok))
+            row["failure"] = "" if ok else _why_failed(p, used, P3, lab, ev, row["distance_m"])
         rows.append(row)
     return summarize(rows), rows
+
+
+FAILURES = ("keypoints", "ambiguity", "no_pose")
+
+
+def _why_failed(p, used, P3, lab, ev, dist, good_px: float = 3.0) -> str:
+    """Diagnosis for a failed pose (uses the true pose, so only for reporting, never for predicting).
+
+    "keypoints": at least one keypoint used for PnP is more than good_px off -> the network's fault.
+    "ambiguity": all used keypoints are within good_px of the truth and the pose is still wrong ->
+    the geometry's fault: a small or nearly frontal flat target has a second, mirror-like pose that
+    explains almost the same pixels (IPPE returns both; a few pixels decide between them).
+    """
+    rvec, _ = cv2.Rodrigues(np.asarray(lab["rvec"], np.float64).reshape(3, 1))
+    true_uv, _ = cv2.projectPoints(P3, rvec, np.asarray(lab["tvec"], np.float64), np.asarray(lab["K"]), None)
+    d = np.linalg.norm(p[used, :2] - true_uv.reshape(-1, 2)[used], axis=1)
+    return "ambiguity" if d.max() <= good_px else "keypoints"
 
 
 def summarize(rows: list[dict]) -> dict:
@@ -127,6 +147,7 @@ def summarize(rows: list[dict]) -> dict:
         "trans_err_cm_median": None if med("trans_err_m") is None else round(med("trans_err_m") * 100, 2),
         "pose_found": round(float(np.mean([r["used_kps"] > 0 for r in rows])), 3),
         "success_rate": round(float(np.mean([r["success"] for r in rows])), 3),
+        "failures": {k: sum(r.get("failure") == k for r in rows) for k in FAILURES},
     }
 
 

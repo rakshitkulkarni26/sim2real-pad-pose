@@ -69,6 +69,8 @@ def augment(img: np.ndarray, kps: np.ndarray, rng: np.random.Generator, cfg: dic
     kps[:, :2] = kps[:, :2] @ M[:, :2].T + M[:, 2]
     inside = (kps[:, 0] >= 0) & (kps[:, 0] < W) & (kps[:, 1] >= 0) & (kps[:, 1] < H)
     kps[:, 2] *= inside
+    if cfg.get("occluders"):  # before the colour changes, so occluders get the same camera look
+        img, kps = add_occluders(img, kps, rng, cfg["occluders"])
 
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV).astype(np.float32)
     hsv[..., 0] = (hsv[..., 0] + rng.uniform(-1, 1) * cfg["hue_deg"] / 2) % 180  # OpenCV hue is 0..180
@@ -88,6 +90,52 @@ def augment(img: np.ndarray, kps: np.ndarray, rng: np.random.Generator, cfg: dic
     return img, kps
 
 
+def add_occluders(img: np.ndarray, kps: np.ndarray, rng: np.random.Generator, cfg: dict):
+    """Paint 1..max_count random objects (blobs or sticks), mostly near the pad; covered keypoints -> hidden.
+
+    Real photos have cups, glasses and stones on the pad; renders have far fewer occluded corners.
+    Each occluder is a random polygon (blob) or a thick line (stick, like glasses or a pen),
+    filled with a random colour, a light-to-dark gradient and noise.
+    """
+    if rng.uniform() >= cfg["prob"]:
+        return img, kps
+    H, W = img.shape[:2]
+    img, kps = img.astype(np.float32), kps.copy()
+    vis = kps[:, 2] > 0
+    span = max(float(np.ptp(kps[vis, 0])), float(np.ptp(kps[vis, 1])), 20.0) if vis.sum() >= 2 else 0.3 * W
+    ys, xs = np.mgrid[0:H, 0:W].astype(np.float32)
+    for _ in range(int(rng.integers(1, cfg["max_count"] + 1))):
+        if vis.any() and rng.uniform() < cfg["near_keypoint"]:
+            c = kps[rng.choice(np.flatnonzero(vis)), :2] + rng.normal(0, 0.15 * span, 2)
+        else:
+            c = rng.uniform([0, 0], [W, H])
+        r = span * rng.uniform(*cfg["size"])
+        mask = np.zeros((H, W), np.uint8)
+        if rng.uniform() < cfg["stick_prob"]:
+            a = rng.uniform(0, np.pi)
+            d = np.array([np.cos(a), np.sin(a)]) * r * 1.5
+            p0, p1 = np.round((c - d) * 4).astype(int), np.round((c + d) * 4).astype(int)
+            width = max(2, int(r * rng.uniform(0.08, 0.2)))
+            cv2.line(mask, tuple(p0), tuple(p1), 255, width, cv2.LINE_AA, shift=2)
+        else:
+            n = int(rng.integers(5, 10))
+            ang = np.sort(rng.uniform(0, 2 * np.pi, n))
+            rad = r * rng.uniform(0.6, 1.0, n)
+            poly = np.stack([c[0] + rad * np.cos(ang), c[1] + rad * np.sin(ang)], 1)
+            cv2.fillPoly(mask, [np.round(poly * 4).astype(np.int32)], 255, cv2.LINE_AA, shift=2)
+        g = rng.normal(0, 1, 2)
+        grad = ((xs - c[0]) * g[0] + (ys - c[1]) * g[1]) / max(r, 1.0)  # light from one side
+        colour = rng.uniform(0, 255, 3)
+        fill = colour[None, None, :] * np.clip(1 + 0.25 * grad, 0.4, 1.4)[..., None]
+        fill = fill + rng.normal(0, rng.uniform(2, 12), fill.shape)
+        a = (mask.astype(np.float32) / 255)[..., None]
+        img = img * (1 - a) + fill * a
+        u = np.clip(np.round(kps[:, 0]).astype(int), 0, W - 1)
+        v = np.clip(np.round(kps[:, 1]).astype(int), 0, H - 1)
+        kps[:, 2] *= mask[v, u] < 128
+    return np.clip(img, 0, 255).astype(np.uint8), kps
+
+
 # ------------------------------------------------------------------ heatmaps
 def to_heatmap_coords(uv: np.ndarray, stride: int) -> np.ndarray:
     """Image pixel -> heatmap cell coordinates (pixel centres at integers in both)."""
@@ -98,8 +146,13 @@ def from_heatmap_coords(xy: np.ndarray, stride: int) -> np.ndarray:
     return (xy + 0.5) * stride - 0.5
 
 
-def make_heatmaps(kps: np.ndarray, size: tuple[int, int], stride: int, sigma: float):
-    """One Gaussian blob per visible keypoint. Returns heatmaps (K, h, w) and weights (K,)."""
+def make_heatmaps(kps: np.ndarray, size: tuple[int, int], stride: int, sigma: float, hidden: str = "ignore"):
+    """One Gaussian blob per visible keypoint. Returns heatmaps (K, h, w) and weights (K,).
+
+    hidden="ignore": hidden keypoints get weight 0 (the network may put a peak anywhere).
+    hidden="zero":   hidden keypoints must have an empty heatmap (weight 1), so the network
+                     learns to say "not visible" with a low peak -> low confidence -> not used for PnP.
+    """
     W, H = size
     h, w = H // stride, W // stride
     ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
@@ -108,6 +161,8 @@ def make_heatmaps(kps: np.ndarray, size: tuple[int, int], stride: int, sigma: fl
     for k, ((x, y), vis) in enumerate(zip(c, kps[:, 2], strict=True)):
         if vis > 0:
             hm[k] = np.exp(-((xs - x) ** 2 + (ys - y) ** 2) / (2 * sigma**2))
+    if hidden == "zero":
+        return hm, np.ones(len(kps), np.float32)
     return hm, (kps[:, 2] > 0).astype(np.float32)
 
 

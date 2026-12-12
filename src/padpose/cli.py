@@ -296,3 +296,9 @@ def _evaluate(cfg, args) -> None:
                     f"rot {s['rot_err_deg_median']} deg  pos {s['trans_err_cm_median']} cm  "
                     f"success {s['success_rate']:.0%}"
                 )
+                f = s.get("failures", {})
+                if any(f.values()):
+                    print(
+                        f"    {'':24s} failed because: wrong keypoints {f['keypoints']}, "
+                        f"mirror-pose ambiguity {f['ambiguity']}, no pose {f['no_pose']}"
+                    )

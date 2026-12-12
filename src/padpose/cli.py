@@ -54,6 +54,23 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument(
         "--render-config", type=Path, default=None, help="to split inside / outside training range"
     )
+    x = sub.add_parser("export", help="save the trained network as ONNX and check it matches PyTorch")
+    x.add_argument("--run", type=Path, required=True)
+    cv = sub.add_parser("calib-video", help="calibrate the phone's video mode from a clip of the A4 board")
+    cv.add_argument("--video", type=Path, required=True)
+    cv.add_argument("--out", type=Path, default=Path("outputs/calib_video"))
+    b = sub.add_parser("benchmark", help="milliseconds per frame: PyTorch GPU / CPU and ONNX Runtime CPU")
+    b.add_argument("--run", type=Path, required=True)
+    b.add_argument("--camera", type=Path, default=Path("outputs/calib/camera.yaml"))
+    b.add_argument("--frames", type=int, default=100)
+    v = sub.add_parser("video", help="run the pose estimator on a video: MP4 + GIF + per-frame CSV")
+    v.add_argument("--run", type=Path, required=True)
+    v.add_argument("--video", type=Path, required=True)
+    v.add_argument("--camera", type=Path, default=Path("outputs/calib_video/camera.yaml"))
+    v.add_argument("--backend", choices=["torch", "onnx"], default="torch")
+    v.add_argument("--out", type=Path, default=None, help="default runs/<run>/video_<name>")
+    v.add_argument("--gif-start", type=float, default=0.0, help="seconds into the video")
+    v.add_argument("--gif-seconds", type=float, default=8.0)
     args = ap.parse_args(argv)
     cfg = targets.load_config(args.config)
     {
@@ -65,6 +82,10 @@ def main(argv: list[str] | None = None) -> None:
         "realset": _realset,
         "train": _train,
         "evaluate": _evaluate,
+        "export": _export,
+        "calib-video": _calib_video,
+        "benchmark": _benchmark,
+        "video": _video,
     }[args.cmd](cfg, args)
 
 
@@ -302,3 +323,64 @@ def _evaluate(cfg, args) -> None:
                         f"    {'':24s} failed because: wrong keypoints {f['keypoints']}, "
                         f"mirror-pose ambiguity {f['ambiguity']}, no pose {f['no_pose']}"
                     )
+
+
+# ------------------------------------------------------------------ Phase 7: deployment
+def _export(cfg, args) -> None:
+    from . import deploy
+
+    r = deploy.export_onnx(args.run)
+    print(f"  wrote {r['file']} ({r['size_mb']} MB)")
+    print(f"  input  {r['input']}\n  output {r['output']}")
+    print(
+        f"  ONNX vs PyTorch: heatmaps differ by at most {r['max_heatmap_difference']:.2e}, "
+        f"keypoints by at most {r['max_keypoint_difference_px']:.4f} px"
+    )
+
+
+def _calib_video(cfg, args) -> None:
+    from . import deploy
+
+    cam, rep, frames = deploy.calibrate_video(args.video, targets.charuco_board(cfg))
+    deploy.save_video_calibration(cam, rep, frames, args.out)
+    v = rep["video"]
+    print(f"  video {v['width']}x{v['height']} at {v['fps']:.0f} fps, {v['frames']} frames")
+    print(f"  board frames used: {rep['used']} of {rep['images']} picked (sharpest per time slice)")
+    print(f"  RMS reprojection error: {rep['rms_reprojection_px']:.3f} px   (good: below 0.5-1.0)")
+    print(f"  fx = {rep['fx']:.1f}  fy = {rep['fy']:.1f}  cx = {rep['cx']:.1f}  cy = {rep['cy']:.1f}")
+    print(f"  (in pixels of {cam.size[0]}x{cam.size[1]})")
+    print(f"  distortion: {np.round(rep['dist'], 4).tolist()}")
+    print(f"\nSaved {args.out}/camera.yaml, coverage.png (check: corners everywhere?), undistort_example.png")
+
+
+def _benchmark(cfg, args) -> None:
+    from . import deploy
+
+    cam = Camera.load(args.camera)
+    geo = targets.PadGeometry.from_config(cfg)
+    frame = np.random.default_rng(0).integers(0, 255, (cam.size[1], cam.size[0], 3), np.uint8)
+    res = deploy.benchmark(args.run, cam, geo, frame, args.frames)
+    info = res.pop("_info")
+    print(f"  batch 1, median of {info['frames']} frames")
+    print(f"  GPU: {info['gpu']}, CPU threads: {info['cpu_threads']}")
+    print(f"  {'':18s} {'prepare':>9s} {'network':>9s} {'pose':>7s} {'total':>8s} {'FPS':>6s}")
+    for name, r in res.items():
+        print(
+            f"  {name:18s} {r['prepare_ms']:7.1f} ms {r['network_ms']:7.1f} ms {r['pose_ms']:5.1f} ms "
+            f"{r['total_ms']:6.1f} ms {r['fps']:6.1f}"
+        )
+    print(f"\n  saved {args.run}/benchmark.json")
+
+
+def _video(cfg, args) -> None:
+    from . import deploy
+
+    cam = Camera.load(args.camera)
+    geo = targets.PadGeometry.from_config(cfg)
+    est = deploy.PoseEstimator(args.run, cam, geo, args.backend)
+    out = args.out or args.run / f"video_{args.video.stem}"
+    s = deploy.run_video(est, geo, args.video, out, args.gif_start, args.gif_seconds)
+    print(f"  {s['frames']} frames, pose found in {s['pose_found']:.0%}")
+    print(f"  {s['median_ms_per_frame']} ms per frame ({s['processing_fps']} FPS, backend {args.backend})")
+    print(f"  distance jitter frame to frame: median {s['distance_jitter_mm_median']} mm")
+    print(f"\n  saved {out}/demo.mp4, demo.gif, frames.csv, summary.json")

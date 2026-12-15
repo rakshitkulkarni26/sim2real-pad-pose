@@ -23,7 +23,9 @@ import numpy as np
 
 from .camera import Camera, calibrate, coverage_image
 from .kpdata import decode_heatmaps
-from .kpmodel import pose_from_keypoints
+from .kpmodel import pose_errors, pose_from_keypoints
+from .realset import tag_mask
+from .tags import estimate_pose
 from .targets import PadGeometry
 
 EXAM_SIZE = (640, 480)  # the real exam images (and the renders) are 640 x 480
@@ -116,8 +118,9 @@ def _sharpness(gray: np.ndarray) -> float:
     return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
 
-def read_frames(video: Path, width: int | None = None, step: int = 1):
-    """Yield (index, frame) from a video, resized to ``width`` (keeps the aspect ratio)."""
+def read_frames(video: Path, long_side: int | None = None, step: int = 1):
+    """Yield (index, frame) from a video (upright, as the phone shows it), longer side resized to
+    ``long_side`` (keeps the aspect ratio; works for landscape and portrait clips)."""
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
         raise SystemExit(f"cannot open {video}")
@@ -127,9 +130,10 @@ def read_frames(video: Path, width: int | None = None, step: int = 1):
         if not ok:
             break
         if i % step == 0:
-            if width and frame.shape[1] != width:
-                h = round(frame.shape[0] * width / frame.shape[1])
-                frame = cv2.resize(frame, (width, h), interpolation=cv2.INTER_AREA)
+            if long_side and max(frame.shape[:2]) != long_side:
+                f = long_side / max(frame.shape[:2])
+                size = (round(frame.shape[1] * f), round(frame.shape[0] * f))
+                frame = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
             yield i, frame
         i += 1
     cap.release()
@@ -147,7 +151,7 @@ def video_info(video: Path) -> dict:
     return info
 
 
-def calibrate_video(video: Path, board, width: int = 1280, n_bins: int = 40, min_corners: int = 12):
+def calibrate_video(video: Path, board, long_side: int = 1280, n_bins: int = 40, min_corners: int = 12):
     """Calibrate the video mode: split the clip into n_bins time slices, keep the sharpest
     frame with enough board corners from each slice (moving phone = motion blur)."""
     info = video_info(video)
@@ -155,7 +159,7 @@ def calibrate_video(video: Path, board, width: int = 1280, n_bins: int = 40, min
     total = max(info["frames"], 1)
     from .camera import detect_charuco
 
-    for i, frame in read_frames(video, width, step=2):
+    for i, frame in read_frames(video, long_side, step=2):
         b = min(n_bins - 1, i * n_bins // total)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         s = _sharpness(gray)
@@ -174,10 +178,22 @@ def calibrate_video(video: Path, board, width: int = 1280, n_bins: int = 40, min
 
 # ------------------------------------------------------------------ one frame -> pose
 class PoseEstimator:
+    """inpaint_tags: if the printed pad still has its AprilTags, find them in every frame, keep the
+    pose they give as the true pose (answer key), and paint them out before the network sees the
+    frame - exactly as for the real exam photos. Not part of the timed pipeline."""
+
     def __init__(
-        self, run_dir: Path, camera: Camera, geo: PadGeometry, backend: str = "torch", device="auto"
+        self,
+        run_dir: Path,
+        camera: Camera,
+        geo: PadGeometry,
+        backend: str = "torch",
+        device="auto",
+        inpaint_tags: bool = False,
+        max_tag_err_px: float = 1.5,
     ):
         self.net = _Backend(run_dir, backend, device)
+        self.geo, self.inpaint_tags, self.max_tag_err_px = geo, inpaint_tags, max_tag_err_px
         cfg = self.net.cfg
         self.in_size = (cfg["input"]["width"], cfg["input"]["height"])
         self.stride = cfg["heatmap"]["stride"]
@@ -187,6 +203,7 @@ class PoseEstimator:
         W, H = camera.size
         # same undistortion as the exam: alpha = 0 zooms in just enough to hide black corners
         K_new, _ = cv2.getOptimalNewCameraMatrix(camera.K, camera.dist, (W, H), 0)
+        self.K_und = K_new  # K of the whole undistorted frame
         self.maps = cv2.initUndistortRectifyMap(camera.K, camera.dist, None, K_new, (W, H), cv2.CV_16SC2)
         # centre crop to 4:3 (video is 16:9), then scale to 640 x 480
         cw, ch = (round(H * 4 / 3), H) if W / H > 4 / 3 else (W, round(W * 3 / 4))
@@ -198,17 +215,48 @@ class PoseEstimator:
         K[:2] *= s
         self.K = K
 
-    def prepare(self, frame: np.ndarray) -> np.ndarray:
+    def prepare(self, frame: np.ndarray, keep_crop: bool = False):
         """Camera frame (camera.size) -> the 640 x 480 image the exam would have used."""
         if (frame.shape[1], frame.shape[0]) != tuple(self.cam.size):
             frame = cv2.resize(frame, tuple(self.cam.size), interpolation=cv2.INTER_AREA)
         und = cv2.remap(frame, *self.maps, cv2.INTER_LINEAR)
         x, y, w, h = self.crop
-        return cv2.resize(und[y : y + h, x : x + w], EXAM_SIZE, interpolation=cv2.INTER_AREA)
+        crop = und[y : y + h, x : x + w]
+        img = cv2.resize(crop, EXAM_SIZE, interpolation=cv2.INTER_AREA)
+        return (img, und) if keep_crop else img
+
+    def answer_key(self, img: np.ndarray, und: np.ndarray):
+        """True pose from the tags and the 640 x 480 image with the tags painted out.
+
+        The tags are searched in the whole undistorted frame, not only in the 4:3 crop, so tags at
+        or beyond the crop's edge still give the pose (and are still painted out)."""
+        cam = Camera(self.K_und, np.zeros(5), (und.shape[1], und.shape[0]))
+        gt = estimate_pose(und, cam, self.geo)
+        x0, y0, cw, _ = self.crop
+        s = EXAM_SIZE[0] / cw
+        if gt["ok"]:
+            mask = tag_mask(self.geo, gt["rvec"], gt["tvec"], self.K, EXAM_SIZE)
+        else:  # pose unknown: still paint out whatever tags were seen
+            mask = np.zeros(EXAM_SIZE[::-1], np.uint8)
+            for c in gt.get("tags", {}).values():
+                m = c.mean(0)
+                c = (m + (c - m) * 1.3 - (x0, y0)) * s
+                cv2.fillPoly(mask, [np.round(c).astype(np.int32)], 255)
+        clean = cv2.inpaint(img, mask, 5, cv2.INPAINT_TELEA) if mask.any() else img
+        if gt["ok"] and gt["reprojection_px_mean"] <= self.max_tag_err_px:
+            return clean, {"rvec": gt["rvec"], "tvec": gt["tvec"], "fit_px": gt["reprojection_px_mean"]}
+        return clean, None
 
     def __call__(self, frame: np.ndarray) -> dict:
+        truth, prep_ms = None, 0.0
+        if self.inpaint_tags:  # answer key + painting out the tags: not timed, not part of deployment
+            tp = time.perf_counter()
+            img, crop = self.prepare(frame, keep_crop=True)
+            prep_ms = (time.perf_counter() - tp) * 1e3
+            img, truth = self.answer_key(img, crop)
         t0 = time.perf_counter()
-        img = self.prepare(frame)
+        if not self.inpaint_tags:
+            img = self.prepare(frame)
         small = cv2.resize(img, self.in_size, interpolation=cv2.INTER_AREA)
         t1 = time.perf_counter()
         hm = self.net(small[None])[0]
@@ -218,10 +266,11 @@ class PoseEstimator:
         res = pose_from_keypoints(kps, self.P3, self.K, self.min_conf)
         t3 = time.perf_counter()
         out = {
+            "truth": truth,
             "image": img,
             "kps": kps,
             "ok": res is not None,
-            "ms": {"prepare": (t1 - t0) * 1e3, "network": (t2 - t1) * 1e3, "pose": (t3 - t2) * 1e3},
+            "ms": {"prepare": (t1 - t0) * 1e3 + prep_ms, "network": (t2 - t1) * 1e3, "pose": (t3 - t2) * 1e3},
         }
         if res is not None:
             rvec, tvec, used = res
@@ -233,6 +282,10 @@ class PoseEstimator:
                 distance_m=float(np.linalg.norm(tvec)),
                 tilt_deg=float(np.degrees(np.arccos(min(1.0, abs(R[2, 2]))))),
             )
+            if truth is not None:
+                r, t = pose_errors(rvec.ravel(), tvec.ravel(), truth["rvec"], truth["tvec"])
+                d = float(np.linalg.norm(truth["tvec"]))
+                out.update(rot_err_deg=r, trans_err_m=t, success=int(r <= 5 and t <= 0.05 * d))
         return out
 
 
@@ -279,6 +332,13 @@ def draw(
         p = (int(u * scale), int(v * scale))
         if c >= 0.25:
             cv2.circle(img, p, 6, (40, 40, 230) if used else (0, 160, 255), -1 if used else 2, cv2.LINE_AA)
+    o = np.asarray(geo.outline, np.float64).reshape(-1, geo.outline.shape[-1])
+    if res.get("truth") is not None:  # true pad outline from the tags: thin white
+        t = res["truth"]
+        pts, _ = cv2.projectPoints(np.c_[o[:, :2], np.zeros(len(o))], t["rvec"], t["tvec"], S, None)
+        cv2.polylines(
+            img, [np.round(pts.reshape(-1, 2)).astype(np.int32)], True, (255, 255, 255), 1, cv2.LINE_AA
+        )
     if res["ok"]:
         o = np.asarray(geo.outline, np.float64).reshape(-1, geo.outline.shape[-1])
         outline = np.c_[o[:, :2], np.zeros(len(o))]  # the black square, z = 0
@@ -299,6 +359,8 @@ def draw(
         text = "no pose (fewer than 4 confident keypoints)"
     ms = sum(res["ms"].values())
     text2 = f"{ms:.0f} ms per frame" + (f"  ({fps:.0f} FPS)" if fps else "")
+    if "rot_err_deg" in res:
+        text2 += f"   error vs tags {res['rot_err_deg']:.1f} deg / {res['trans_err_m'] * 1000:.0f} mm"
     cv2.rectangle(img, (0, 0), (img.shape[1], 58), (0, 0, 0), -1)
     cv2.putText(img, text, (12, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
     cv2.putText(
@@ -346,7 +408,7 @@ def run_video(
         writer.write(vis)
         if g0 <= i < g1 and (i - g0) % gif_every == 0:
             small = cv2.resize(
-                vis, (480, round(vis.shape[0] * 480 / vis.shape[1])), interpolation=cv2.INTER_AREA
+                vis, (360, round(vis.shape[0] * 360 / vis.shape[1])), interpolation=cv2.INTER_AREA
             )
             gif.append(Image.fromarray(small[..., ::-1]))
         rows.append(
@@ -357,6 +419,10 @@ def run_video(
                 "distance_m": round(res.get("distance_m", float("nan")), 3),
                 "tilt_deg": round(res.get("tilt_deg", float("nan")), 1),
                 "ms": round(times[-1], 1),
+                "truth": int(res["truth"] is not None),
+                "rot_err_deg": round(res.get("rot_err_deg", float("nan")), 2),
+                "trans_err_mm": round(res.get("trans_err_m", float("nan")) * 1000, 1),
+                "success": res.get("success", ""),
             }
         )
     if writer is None:
@@ -381,6 +447,20 @@ def run_video(
         if len(d) > 2
         else None,
     }
+    graded = [r for r in rows if r["truth"]]  # frames where the tags gave a trustworthy answer key
+    if graded:
+        rot = np.array([r["rot_err_deg"] for r in graded])  # nan where the network found no pose
+        tr = np.array([r["trans_err_mm"] for r in graded])
+        summary["answer_key"] = {
+            "frames_with_true_pose": len(graded),
+            "network_pose_found": round(float(np.mean(~np.isnan(rot))), 3),
+            "success_rate": round(float(np.mean([r["success"] == 1 for r in graded])), 3),
+            "median_rot_err_deg": round(float(np.nanmedian(rot)), 2),
+            "median_trans_err_mm": round(float(np.nanmedian(tr)), 1),
+            "rot_err_within": {
+                f"{k}deg": round(float(np.mean(np.nan_to_num(rot, nan=1e9) <= k)), 3) for k in (2, 5, 10)
+            },
+        }
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
     return summary
 

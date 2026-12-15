@@ -69,7 +69,7 @@ def test_video_calibration_recovers_a_known_camera(tmp_path):
         rvec, tvec = look_at(pos, target, (0, -1, 0))
         frames.append(warp_plane(board_img, board_plane_from_px(ppm), K, rvec, tvec, VSIZE, rng))
     _write_video(tmp_path / "calib.mp4", frames)
-    cam, rep, used = deploy.calibrate_video(tmp_path / "calib.mp4", board, width=VSIZE[0])
+    cam, rep, used = deploy.calibrate_video(tmp_path / "calib.mp4", board, long_side=VSIZE[0])
     assert cam.size == VSIZE and len(used) >= 15
     assert abs(cam.K[0, 0] - K[0, 0]) / K[0, 0] < 0.02
     assert abs(cam.K[0, 2] - K[0, 2]) < 15 and abs(cam.K[1, 2] - K[1, 2]) < 15

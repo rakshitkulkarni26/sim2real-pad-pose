@@ -71,6 +71,12 @@ def main(argv: list[str] | None = None) -> None:
     v.add_argument("--out", type=Path, default=None, help="default runs/<run>/video_<name>")
     v.add_argument("--gif-start", type=float, default=0.0, help="seconds into the video")
     v.add_argument("--gif-seconds", type=float, default=8.0)
+    v.add_argument(
+        "--tags",
+        choices=["inpaint", "none"],
+        default="none",
+        help="inpaint: the pad still has its tags - use them as the answer key and paint them out",
+    )
     args = ap.parse_args(argv)
     cfg = targets.load_config(args.config)
     {
@@ -377,10 +383,20 @@ def _video(cfg, args) -> None:
 
     cam = Camera.load(args.camera)
     geo = targets.PadGeometry.from_config(cfg)
-    est = deploy.PoseEstimator(args.run, cam, geo, args.backend)
+    est = deploy.PoseEstimator(args.run, cam, geo, args.backend, inpaint_tags=args.tags == "inpaint")
     out = args.out or args.run / f"video_{args.video.stem}"
     s = deploy.run_video(est, geo, args.video, out, args.gif_start, args.gif_seconds)
     print(f"  {s['frames']} frames, pose found in {s['pose_found']:.0%}")
     print(f"  {s['median_ms_per_frame']} ms per frame ({s['processing_fps']} FPS, backend {args.backend})")
     print(f"  distance jitter frame to frame: median {s['distance_jitter_mm_median']} mm")
+    a = s.get("answer_key")
+    if a:
+        w = a["rot_err_within"]
+        print(f"\n  graded against the tags on {a['frames_with_true_pose']} frames (tags painted out first):")
+        print(f"    network pose found {a['network_pose_found']:.0%}, success {a['success_rate']:.0%}")
+        print(
+            f"    median error: rotation {a['median_rot_err_deg']} deg, "
+            f"position {a['median_trans_err_mm']} mm"
+        )
+        print(f"    rotation error <= 2 / 5 / 10 deg: {w['2deg']:.0%} / {w['5deg']:.0%} / {w['10deg']:.0%}")
     print(f"\n  saved {out}/demo.mp4, demo.gif, frames.csv, summary.json")

@@ -4,6 +4,11 @@
 
 > Which parts of a synthetic dataset actually transfer to real camera images, and do CNNs or transformers cross the gap better?
 
+![Pose estimation on a real phone video: network trained only on rendered images](docs/results/img/demo.gif)
+
+*Real phone video, network trained **only on rendered images**. Green: predicted pad outline and axes. White: true outline
+from AprilTags, which are painted out before the network sees each frame. 1,466 graded frames: 95 % success, median error 1.2° / 1.5 mm.*
+
 A drone that lands on its own has to know exactly where the landing pad is: its position (x, y, z) and its orientation (roll, pitch, yaw), the **6-DoF pose**. This project trains detection and pose-estimation models **only on rendered images** (BlenderProc, with exact pose, depth and segmentation labels) and measures how well they work on **real camera photos**.
 
 ## Research questions
@@ -26,6 +31,23 @@ Occlusion-aware training trades about 1° of precision on clean photos for robus
 (trend, not yet significant with 26 photos). Details, statistics and failure cases:
 [Phase 5 results](docs/results/phase5.md) · [Phase 4 results (augmentation, RQ2)](docs/results/phase4.md).
 
+## Video test and speed (Phase 7)
+
+50 s phone video (1,490 frames), graded against the AprilTags on 1,466 frames, including a cup and a hand covering the pad:
+
+| Model (60 epochs) | Success | Median error | Frames with cup / hand (371): wrong pose / "no pose" |
+|---|---|---|---|
+| Baseline | 95 % | 1.4° / 1.7 mm | 71 / 0 |
+| Occlusion-aware | 95 % | **1.2° / 1.5 mm** | **51 / 15** |
+
+The occlusion-aware model gives fewer wrong poses when the pad is half hidden and says "no pose" instead of guessing.
+Consecutive frames are strongly correlated, so these are counts from one video, not independent samples.
+
+Speed (batch 1, 320 × 240 network input, median of 100 frames, laptop with GTX 1650):
+network **6.6–9.2 ms** on the GPU (varies between runs), whole pipeline 8.7–14 ms (70–115 FPS);
+ONNX Runtime on the CPU 23–48 ms (20–44 FPS). On the 1080p phone video, including resizing and undistortion: 36 ms (28 FPS).
+Details: [Phase 7 results](docs/results/phase7.md).
+
 ## Status
 
 | Phase | Content | Status |
@@ -35,7 +57,7 @@ Occlusion-aware training trades about 1° of precision on clean photos for robus
 | 3 | Real test set: phone photos with AprilTag ground truth, tags inpainted, coverage check | ✅ 62 clean + 26 occluded |
 | 4–5 | Keypoint model (ResNet-18 heatmaps) → PnP pose; later a transformer for comparison | ✅ ResNet-18 + occlusion-aware training, [results](docs/results/phase5.md) |
 | 6 | Experiments RQ1–5 | ⏳ |
-| 7 | ONNX export, speed, ROS 2 node, live camera pipeline | ⏳ |
+| 7 | ONNX export, speed, video calibration, video pipeline graded against tags; ROS 2 node later | ✅ [results](docs/results/phase7.md) |
 | 8 | Report | ⏳ |
 
 ## Quick start (Ubuntu / WSL2)
@@ -79,6 +101,16 @@ padpose --config configs/pad_a4.yaml evaluate --run runs/baseline \
     --set outputs/realset/set1 outputs/realset/set1_occluded --render-config configs/render_a4.yaml
 ```
 
+Deployment (Phase 7):
+
+```bash
+pip install -e ".[deploy]"                                  # ONNX + ONNX Runtime
+padpose --config configs/pad_a4.yaml export --run runs/baseline_e60          # model.onnx
+padpose --config configs/pad_a4.yaml benchmark --run runs/baseline_e60       # ms per step
+padpose --config configs/pad_a4.yaml calib-video --video data/raw/video/calib.mov
+padpose --config configs/pad_a4.yaml video --run runs/occlusion_e60 --video data/raw/video/demo1.mov --tags inpaint
+```
+
 ## How synthetic data works
 
 ```
@@ -107,7 +139,8 @@ src/padpose/realset.py  real test set: tag ground truth, undistort, inpaint tags
 src/padpose/kpdata.py   image cache, augmentation, heatmap targets and decoding
 src/padpose/kpmodel.py  ResNet-18 keypoint network; keypoints -> pose (PnP with outlier removal)
 src/padpose/kptrain.py  training loop, validation by scene, evaluation and overlays
-configs/train.yaml      training settings
+src/padpose/deploy.py   ONNX export, speed test, video calibration, video pipeline
+configs/train.yaml      training settings (train_occlusion.yaml: occlusion-aware)
 docs/lessons/           step-by-step lessons
 ```
 
